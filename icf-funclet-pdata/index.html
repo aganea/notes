@@ -138,9 +138,10 @@
     <p>When lld-link's Identical COMDAT Folding merged two byte-identical C++ <em>catch</em> funclets that belong to
       different functions, both functions' unwind entries survived. The image ended up with several
       <code style="background:none;color:#c4b5fd">RUNTIME_FUNCTION</code>s for the same code, each pointing at a different
-      function's EH tables. It affects MSVC objects that use <code style="background:none;color:#c4b5fd">__CxxFrameHandler3</code>:
-      all ARM64 code, and x64 code from older toolsets or built with <code style="background:none;color:#c4b5fd">/d2FH4-</code>.
-      Found in the VS2015-built FBX SDK and Unreal Engine's GoogleTest.</p>
+      function's EH tables, so the C++ runtime could run the wrong catch handler. It affects MSVC objects using
+      <code style="background:none;color:#c4b5fd">__CxxFrameHandler3</code> (all ARM64 code, and x64 code from older toolsets or
+      built with <code style="background:none;color:#c4b5fd">/d2FH4-</code>), and FH4 catch blocks that contain a
+      <code style="background:none;color:#c4b5fd">try</code>. Found in the VS2015-built FBX SDK and Unreal Engine's GoogleTest.</p>
     <div class="legend">
       <span class="chip"><i style="background:var(--code)"></i>function code <code>.text$mn</code></span>
       <span class="chip"><i style="background:var(--funclet)"></i>EH funclet <code>.text$x</code></span>
@@ -185,7 +186,8 @@
       <dt class="c-neutral">FH3 / FH4</dt>
       <dd>The C++ EH runtime handlers. With <code>__CxxFrameHandler3</code>, every catch funclet's <code>.xdata</code>
         names the handler and the parent's <code>$cppxdata</code>. <code>__CxxFrameHandler4</code> (x64 only, the
-        default in current MSVC) uses compressed tables, and funclets usually get no handler of their own.</dd>
+        default in current MSVC) uses compressed tables, and funclets get no handler of their own unless they contain a
+        <code>try</code> block.</dd>
       <dt class="c-neutral">associative</dt>
       <dd><code>IMAGE_COMDAT_SELECT_ASSOCIATIVE</code>: a section kept or discarded together with a parent
         section. lld models these as the parent's <em>children</em>; an associative section has no children of
@@ -402,8 +404,9 @@ nop</pre>
     </table>
     <div class="callout">
       <b>Why it matters.</b> <code>RtlLookupFunctionEntry</code> binary-searches the table and returns <em>one</em> of
-      the duplicates. A rethrow inside the catch block can then be handled with <b>another function's</b> state maps
-      and frame layout. Post-link tools that validate <code>.pdata</code> also reject the image.
+      the duplicates. An exception thrown inside the catch block is then handled with <b>another function's</b> EH
+      tables: section 12 shows a <code>catch (short)</code> catching an <code>int</code>. Post-link tools that validate
+      <code>.pdata</code> also reject the image.
     </div>
   </section>
 
@@ -425,15 +428,16 @@ nop</pre>
       are not folded: each parent's <code>$cppxdata</code> is unique, and lld treats every section of an MSVC object
       as address-significant because there's no <code>.llvm_addrsig</code>. So both parents' <code>.pdata</code>
       entries survive, both pointing at the one folded funclet.</div>
-    <div class="callout info"><b>Which funclets are affected?</b> Funclets whose <code>.xdata</code> names an EH
-      handler, such as FH3 catch funclets that end in <code>throw;</code> (no continuation address back into the
-      parent, so the code is identical across parents). Funclets whose <code>.xdata</code> has no handler are
-      byte-identical everywhere and fold <em>correctly</em>, along with their <code>.pdata</code>.</div>
+    <div class="callout info"><b>Which funclets are affected?</b> Funclets with identical code whose <code>.xdata</code>
+      names an EH handler with tables that differ between functions: FH3 catch funclets that end in <code>throw;</code>
+      (no continuation address back into the parent), and FH4 catch funclets containing a <code>try</code>. Funclets whose
+      <code>.xdata</code> has no handler are byte-identical everywhere and fold <em>correctly</em>, along with their
+      <code>.pdata</code>.</div>
   </section>
 
   <!-- 6. Who is affected -->
   <section class="card span3">
-    <h2><span class="num">6</span>Who is affected: FH3 + a separate funclet section + the parent's <code>$cppxdata</code></h2>
+    <h2><span class="num">6</span>Who is affected: a separate funclet section + function-specific EH tables in its <code>.xdata</code></h2>
     <div style="display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:22px;align-items:start">
       <div>
         <table>
@@ -441,12 +445,14 @@ nop</pre>
           <tr><td>MSVC VS2015, x64 (FBX SDK, <code>gtest.lib</code>)</td><td>FH3</td><td>own <code>.text$x</code></td><td class="badv">duplicates</td></tr>
           <tr><td>MSVC 19.44 / 19.52, x64, <code>/d2FH4-</code></td><td>FH3</td><td>own <code>.text$x</code></td><td class="badv">duplicates</td></tr>
           <tr><td>MSVC 19.50, ARM64, any flags</td><td>FH3</td><td>own <code>.text$x</code></td><td class="badv">duplicates</td></tr>
-          <tr><td>MSVC 19.44 / 19.52, x64, default</td><td>FH4</td><td>own <code>.text$x</code></td><td class="good">correct: no handler on the funclet</td></tr>
+          <tr><td>MSVC 19.52, x64, default, <code>try</code> inside the catch</td><td>FH4</td><td>own <code>.text$x</code></td><td class="badv">duplicates, wrong catch at runtime</td></tr>
+          <tr><td>MSVC 19.44 / 19.52, x64, default, no <code>try</code> in the catch</td><td>FH4</td><td>own <code>.text$x</code></td><td class="good">correct: no handler on the funclet</td></tr>
           <tr><td>clang-cl 23.1.3, x64 and ARM64</td><td>FH3</td><td>the parent's <code>.text</code></td><td class="good">correct: folds only with the whole function</td></tr>
           <tr><td>any compiler, 32-bit x86</td><td colspan="2">frame-based SEH, no <code>.pdata</code></td><td class="good">not applicable</td></tr>
         </table>
-        <p class="note">All three conditions are needed: an EH handler on the funclet, the funclet in its own section, and
-          handler data pointing at the parent's tables. Only MSVC's output combines them.</p>
+        <p class="note">Both conditions are needed: the funclet in its own section, and an EH handler on the funclet whose
+          tables differ between functions. Under FH3 those are the parent's tables; under FH4 they are the funclet's own,
+          and only exist when the catch block contains a <code>try</code>. Only MSVC's output combines them.</p>
       </div>
       <div>
         <h3 style="margin-top:0">Catch funclet <code>.xdata</code>: FH3 vs FH4 (same code)</h3>
@@ -461,8 +467,10 @@ nop</pre>
           <div class="field" style="background:var(--funclet)"><b>01</b>flags: none</div>
           <div class="field" style="background:var(--funclet)"><b>0A 02 00</b>prolog, 2 codes</div>
           <div class="field" style="background:var(--funclet)"><b>0A 32 06 50</b>unwind codes</div>
-          <div class="field" style="background:#94a3b8"><b>(end)</b>FH4: no handler, no parent data</div>
+          <div class="field" style="background:#94a3b8"><b>(end)</b>FH4, no try: no handler</div>
         </div>
+        <p class="note">With a <code>try</code> inside the catch block, the FH4 funclet's <code>.xdata</code> gets
+          <code>__CxxFrameHandler4</code> and the funclet's own tables, which list the caught types.</p>
         <div class="callout"><b>ARM64 is always FH3.</b> cl 19.50 emits <code>__CxxFrameHandler3</code> even with
           <code>/d2FH4</code>, and <code>arm64\libvcruntime.lib</code> has no <code>__CxxFrameHandler4</code>. Any
           MSVC-built ARM64 code with <code>try</code>/<code>catch</code> can hit this today.</div>
@@ -481,11 +489,14 @@ nop</pre>
 <span class="cm">// A .pdata section usually describes the section it is associated with, but</span>
 <span class="cm">// MSVC emits EH funclets into .text$x sections that are associative to the</span>
 <span class="cm">// parent function, and associates the funclets' .pdata and .xdata with the</span>
-<span class="cm">// parent too. With __CxxFrameHandler3, which MSVC uses on ARM64, and on x64</span>
-<span class="cm">// with /d2FH4- or older toolsets, a funclet's .xdata refers to the parent's EH</span>
-<span class="cm">// tables ($cppxdata). Record which sections are described by such .pdata, so</span>
-<span class="cm">// that they are only folded if their unwind info is equal as well. Clang emits</span>
-<span class="cm">// funclets into the parent's section, so its .pdata is never recorded here.</span>
+<span class="cm">// parent too. A funclet's .xdata can refer to EH tables that differ between</span>
+<span class="cm">// functions whose funclets have identical code: with __CxxFrameHandler3, which</span>
+<span class="cm">// MSVC uses on ARM64, and on x64 with /d2FH4- or older toolsets, it refers to</span>
+<span class="cm">// the parent's $cppxdata, and with __CxxFrameHandler4 a funclet that contains</span>
+<span class="cm">// a try block has EH tables of its own. Record which sections are described by</span>
+<span class="cm">// such .pdata, so that they are only folded if their unwind info is equal as</span>
+<span class="cm">// well. Clang emits funclets into the parent's section, so its .pdata is never</span>
+<span class="cm">// recorded here.</span>
 <span class="kw">void</span> <span class="ty">ICF</span>::findForeignPdata() {
   <span class="kw">for</span> (<span class="ty">Chunk</span> *c : ctx.driver.getChunks()) {
     <span class="kw">auto</span> *parent = dyn_cast&lt;<span class="ty">SectionChunk</span>&gt;(c);
@@ -525,7 +536,7 @@ nop</pre>
               <path d="M0,0 L10,5 L0,10 z" fill="#334155"/>
             </marker>
           </defs>
-          <text x="10" y="20" font-size="14" font-weight="700" fill="#0f172a">FH3 catch funclets</text>
+          <text x="10" y="20" font-size="14" font-weight="700" fill="#0f172a">FH3, or FH4 with a try</text>
           <rect x="10" y="32" width="190" height="40" rx="9" fill="#16a34a"/>
           <text x="105" y="57" font-size="13" fill="#fff" text-anchor="middle" class="mono">catch A ≟ catch B</text>
           <rect x="10" y="94" width="190" height="40" rx="9" fill="#7c3aed"/>
@@ -533,14 +544,14 @@ nop</pre>
           <rect x="10" y="156" width="190" height="40" rx="9" fill="#d97706"/>
           <text x="105" y="181" font-size="13" fill="#fff" text-anchor="middle" class="mono">.xdata A ≟ .xdata B</text>
           <rect x="10" y="218" width="190" height="40" rx="9" fill="#e11d48"/>
-          <text x="105" y="243" font-size="13" fill="#fff" text-anchor="middle" class="mono">$cppxdata A ≠ B</text>
+          <text x="105" y="243" font-size="13" fill="#fff" text-anchor="middle" class="mono">EH tables A ≠ B</text>
           <line x1="105" y1="72" x2="105" y2="91" stroke="#ca8a04" stroke-width="3" marker-end="url(#arr3)"/>
           <text x="112" y="87" font-size="11.5" fill="#a16207" font-weight="700">new edge</text>
           <line x1="105" y1="134" x2="105" y2="153" stroke="#334155" stroke-width="2" marker-end="url(#arr3)"/>
           <line x1="105" y1="196" x2="105" y2="215" stroke="#334155" stroke-width="2" marker-end="url(#arr3)"/>
           <text x="10" y="286" font-size="14" font-weight="700" fill="#b91c1c">✗ not folded (like link.exe)</text>
 
-          <text x="240" y="20" font-size="14" font-weight="700" fill="#0f172a">FH4 catch funclets</text>
+          <text x="240" y="20" font-size="14" font-weight="700" fill="#0f172a">FH4, no try in the catch</text>
           <rect x="240" y="32" width="190" height="40" rx="9" fill="#16a34a"/>
           <text x="335" y="57" font-size="13" fill="#fff" text-anchor="middle" class="mono">catch C ≟ catch D</text>
           <rect x="240" y="94" width="190" height="40" rx="9" fill="#7c3aed"/>
@@ -557,7 +568,7 @@ nop</pre>
           <text x="24" y="370" font-size="12.5" fill="#475569">from "all equal" and only splits classes, so cycles resolve</text>
           <text x="24" y="388" font-size="12.5" fill="#475569">exactly like mutually recursive functions do.</text>
         </svg>
-        <div class="callout ok" style="margin-top:12px"><b>+56 / −5 lines</b> in <code>ICF.cpp</code>. No
+        <div class="callout ok" style="margin-top:12px"><b>+59 / −5 lines</b> in <code>ICF.cpp</code>. No
           machine-specific <code>RUNTIME_FUNCTION</code> parsing and no byte-wise <code>.xdata</code> comparison:
           it reuses ICF's equivalence classes, which already follow <code>.xdata</code> → <code>$cppxdata</code>.</div>
       </div>
@@ -671,10 +682,10 @@ llvm-readobj --unwind min.exe |
   <!-- 11. Tests -->
   <section class="card">
     <h2><span class="num">11</span>Regression tests (MSVC shape)</h2>
-    <p class="muted" style="margin-top:-4px"><code>lld/test/COFF/icf-pdata-funclet.s</code>: four parents, four
+    <p class="muted" style="margin-top:-4px"><code>lld/test/COFF/icf-pdata-funclet.s</code>: six parents, six
       funclets with identical code. Only the <code>.xdata</code> differs:</p>
 <pre>	.section	.text$x,<span class="st">"xr"</span>,associative,parent_a
-catch_a:                    <span class="cm"># same code in catch_a..d</span>
+catch_a:                    <span class="cm"># same code in catch_a..f</span>
 	movq	%rdx, <span class="nu">16</span>(%rsp)
 	…
 	callq	_CxxThrowException
@@ -687,25 +698,86 @@ unwind_catch_a:             <span class="cm"># FH3: a, b</span>
 	.long	cppxdata_a@IMGREL
 
 	.section	.xdata,<span class="st">"dr"</span>,associative,parent_c
-unwind_catch_c:             <span class="cm"># FH4: c, d</span>
+unwind_catch_c:             <span class="cm"># FH4, no try: c, d</span>
 	.long	<span class="nu">0x00020a01</span>
 	.long	<span class="nu">0x5006320a</span>
+
+	.section	.xdata,<span class="st">"dr"</span>,associative,parent_e
+unwind_catch_e:             <span class="cm"># FH4 with a try: e, f</span>
+	.long	<span class="nu">0x00020a19</span>
+	.long	<span class="nu">0x5006320a</span>
+	.long	__CxxFrameHandler4@IMGREL
+	.long	cppxdata_catch_e@IMGREL
+cppxdata_catch_e:
+	.long	<span class="nu">0x39</span>
+	.long	type_int@IMGREL         <span class="cm"># f: type_short</span>
 
 	.section	.pdata,<span class="st">"dr"</span>,associative,parent_a
 	.long	catch_a@IMGREL
 	.long	catch_a@IMGREL+<span class="nu">32</span>
 	.long	unwind_catch_a@IMGREL</pre>
 <pre><span class="lbl"># CHECK:      Name: catch_a</span>
-<span class="lbl"># CHECK-NEXT: RVA: 0x1019</span>
+<span class="lbl"># CHECK-NEXT: RVA: 0x1025</span>
 <span class="lbl"># CHECK:      Name: catch_b</span>
-<span class="lbl"># CHECK-NEXT: RVA: 0x1039</span>
+<span class="lbl"># CHECK-NEXT: RVA: 0x1045</span>
 <span class="lbl"># CHECK:      Name: catch_c</span>
-<span class="lbl"># CHECK-NEXT: RVA: 0x1059</span>
+<span class="lbl"># CHECK-NEXT: RVA: 0x1065</span>
 <span class="lbl"># CHECK:      Name: catch_d</span>
-<span class="lbl"># CHECK-NEXT: RVA: 0x1059</span></pre>
-    <p class="note">On <code>main</code> all four fold to <code>0x1019</code> with three <code>.pdata</code> entries.
+<span class="lbl"># CHECK-NEXT: RVA: 0x1065</span>
+<span class="lbl"># CHECK:      Name: catch_e</span>
+<span class="lbl"># CHECK-NEXT: RVA: 0x1085</span>
+<span class="lbl"># CHECK:      Name: catch_f</span>
+<span class="lbl"># CHECK-NEXT: RVA: 0x10A5</span></pre>
+    <p class="note">On <code>main</code> all six fold to <code>0x1025</code> with five <code>.pdata</code> entries.
       <code>icf-pdata-funclet-arm64.s</code> covers the same case with 8-byte ARM64 <code>.pdata</code>, plus
       funclets with packed unwind data, which have no <code>.xdata</code>.</p>
+  </section>
+
+  <!-- 12. Runtime -->
+  <section class="card span3">
+    <h2><span class="num">12</span>It goes wrong at runtime: a <code>catch (short)</code> catches an <code>int</code></h2>
+    <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:22px;align-items:start">
+      <div>
+<pre><span class="kw">__declspec</span>(noinline) <span class="kw">void</span> enterOuterCatch() { <span class="kw">throw</span> <span class="nu">3.5</span>; }
+<span class="kw">__declspec</span>(noinline) <span class="kw">void</span> throwInt() { <span class="kw">throw</span> <span class="nu">42</span>; }
+
+<span class="cm">// run&lt;int&gt; and run&lt;short&gt; compile to identical machine code, including</span>
+<span class="cm">// their catch funclets. The type caught by the inner handler only exists</span>
+<span class="cm">// in each function's EH tables.</span>
+<span class="kw">template</span> &lt;<span class="kw">typename</span> <span class="ty">Inner</span>&gt; <span class="kw">__declspec</span>(noinline) <span class="kw">void</span> run() {
+  <span class="kw">try</span> {
+    enterOuterCatch();
+  } <span class="kw">catch</span> (...) {
+    <span class="kw">try</span> {
+      throwInt();
+    } <span class="kw">catch</span> (<span class="ty">Inner</span>) {
+      ++g_innerHits;
+    }
+    <span class="kw">throw</span>;
+  }
+}
+<span class="cm">// main() calls run&lt;int&gt;() and run&lt;short&gt;() and checks which handler ran:</span>
+<span class="cm">// the int must be caught by catch (int) and must escape catch (short).</span></pre>
+      </div>
+      <div>
+        <table>
+          <tr><th>Link (cl 19.52, x64)</th><th>FH3 (<code>/d2FH4-</code>)</th><th>FH4 (default)</th></tr>
+          <tr><td>lld <code>/opt:noicf</code></td><td class="good">OK</td><td>—</td></tr>
+          <tr><td>lld <code>main</code></td><td class="badv">WRONG</td><td class="badv">WRONG</td></tr>
+          <tr class="us"><td>lld + fix</td><td class="good">OK</td><td class="good">OK</td></tr>
+          <tr><td>MSVC link.exe <code>/opt:icf</code></td><td class="good">OK</td><td class="good">OK</td></tr>
+        </table>
+<pre>run&lt;int&gt;:   inner catch ran: yes  main caught the rethrown double  OK
+run&lt;short&gt;: inner catch ran: <span class="lbl">yes</span>  main caught <span class="lbl">the rethrown double</span>  <span class="lbl">WRONG</span></pre>
+        <div class="callout"><b>What happens with lld <code>main</code>:</b> the two outer catch funclets are folded and both
+          <code>.pdata</code> entries are kept. <code>RtlLookupFunctionEntry</code> returns <code>run&lt;int&gt;</code>'s
+          entry, so when <code>throwInt()</code> throws inside <code>run&lt;short&gt;</code>'s catch block, the C++ runtime
+          searches <code>run&lt;int&gt;</code>'s tables, finds <code>catch (int)</code>, and runs it on
+          <code>run&lt;short&gt;</code>'s frame. The int that should have escaped is swallowed.</div>
+        <p class="note">Under FH4 the outer funclet gets its own handler and tables because it contains a <code>try</code>,
+          so the default x64 model is affected too.</p>
+      </div>
+    </div>
   </section>
 
 </div>
