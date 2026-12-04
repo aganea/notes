@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>lld COFF: ICF folded MSVC EH funclets, leaving duplicate .pdata entries</title>
+<style>
+  :root {
+    --ink: #0f172a;
+    --muted: #475569;
+    --line: #cbd5e1;
+    --bg: #e8edf4;
+    --card: #ffffff;
+    --code: #2563eb;      /* .text$mn  */
+    --funclet: #16a34a;   /* .text$x   */
+    --pdata: #7c3aed;     /* .pdata    */
+    --xdata: #d97706;     /* .xdata    */
+    --rdata: #e11d48;     /* $cppxdata */
+    --ok: #15803d;
+    --bad: #b91c1c;
+    --mono: "Cascadia Code", "Cascadia Mono", Consolas, "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 15px/1.5 "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  .poster { max-width: 1840px; margin: 0 auto; padding: 28px; }
+  header {
+    background: linear-gradient(120deg, #0f172a 0%, #1e293b 55%, #312e81 100%);
+    color: #f8fafc;
+    border-radius: 18px;
+    padding: 30px 36px 26px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 24px;
+    align-items: end;
+    box-shadow: 0 10px 30px rgba(15, 23, 42, .25);
+  }
+  header h1 { margin: 0 0 8px; font-size: 38px; line-height: 1.15; letter-spacing: -.5px; }
+  header h1 code { font-family: var(--mono); color: #c4b5fd; font-size: 34px; }
+  header p { margin: 0; color: #cbd5e1; font-size: 17px; max-width: 1100px; }
+  .tags { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; max-width: 420px; }
+  .tag {
+    font-size: 13px; padding: 4px 10px; border-radius: 999px;
+    background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .25); color: #e2e8f0;
+  }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 16px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #e2e8f0; }
+  .chip i { width: 14px; height: 14px; border-radius: 4px; display: inline-block; }
+
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; margin-top: 22px; }
+  .span2 { grid-column: span 2; }
+  .span3 { grid-column: span 3; }
+  .card {
+    background: var(--card); border-radius: 16px; padding: 20px 22px 18px;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, .07); border: 1px solid #dde3ec;
+  }
+  .card h2 { margin: 0 0 12px; font-size: 21px; display: flex; align-items: center; gap: 10px; }
+  .num {
+    width: 30px; height: 30px; border-radius: 50%; background: var(--ink); color: #fff;
+    font-size: 15px; display: inline-flex; align-items: center; justify-content: center; flex: none;
+  }
+  .card h3 { margin: 16px 0 6px; font-size: 15px; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; }
+  .card p { margin: 6px 0 10px; }
+  .muted { color: var(--muted); }
+  code, .mono, pre { font-variant-ligatures: none; font-feature-settings: "calt" 0, "liga" 0; }
+  code, .mono { font-family: var(--mono); font-size: .92em; }
+  p code, li code, td code, dd code { background: #f1f5f9; padding: 1px 5px; border-radius: 5px; }
+
+  dl.glossary { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 10px 14px; }
+  dl.glossary dt {
+    font-family: var(--mono); font-weight: 700; padding: 3px 9px; border-radius: 7px; color: #fff;
+    align-self: start; white-space: nowrap; font-size: 14px;
+  }
+  dl.glossary dd { margin: 0; }
+  .c-code { background: var(--code); } .c-funclet { background: var(--funclet); }
+  .c-pdata { background: var(--pdata); } .c-xdata { background: var(--xdata); }
+  .c-rdata { background: var(--rdata); } .c-neutral { background: #334155; }
+
+  pre {
+    margin: 8px 0 4px; background: #0b1220; color: #e2e8f0; border-radius: 12px; padding: 14px 16px;
+    font: 13px/1.5 var(--mono); overflow-x: auto; white-space: pre; tab-size: 4;
+    font-variant-ligatures: none; font-feature-settings: "calt" 0, "liga" 0;
+  }
+  pre .cm { color: #7c8aa5; } pre .kw { color: #c792ea; } pre .ty { color: #82aaff; }
+  pre .st { color: #c3e88d; } pre .nu { color: #f78c6c; } pre .hl { background: rgba(250, 204, 21, .16); display: inline-block; width: 100%; }
+  pre .add { color: #86efac; } pre .lbl { color: #fbbf24; }
+
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .4px; }
+  td.n { font-family: var(--mono); text-align: right; white-space: nowrap; }
+  .good { color: var(--ok); font-weight: 700; }
+  .badv { color: var(--bad); font-weight: 700; }
+  tr.us td { background: #f0fdf4; }
+
+  .bytes { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0 2px; }
+  .field {
+    flex: 1 1 auto; border-radius: 8px; padding: 6px 9px 5px; color: #fff; font-size: 12px; line-height: 1.3;
+    border: 2px solid transparent;
+  }
+  .field b { display: block; font-family: var(--mono); font-size: 13px; font-variant-ligatures: none; }
+  .field.reloc { border: 2px dashed rgba(15, 23, 42, .7); }
+  .note { font-size: 13px; color: var(--muted); }
+  .callout {
+    border-left: 5px solid var(--bad); background: #fef2f2; padding: 10px 14px; border-radius: 0 10px 10px 0; margin: 10px 0;
+  }
+  .callout.ok { border-color: var(--ok); background: #f0fdf4; }
+  .callout.info { border-color: var(--code); background: #eff6ff; }
+  .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 8px 0 12px; }
+  .kpi { border-radius: 12px; padding: 10px 12px; background: #f8fafc; border: 1px solid #e2e8f0; }
+  .kpi b { display: block; font-size: 26px; line-height: 1.1; }
+  .kpi span { font-size: 12.5px; color: var(--muted); }
+  svg { width: 100%; height: auto; display: block; }
+  svg text { font-family: "Segoe UI", system-ui, sans-serif; }
+  svg .mono { font-family: Consolas, "Cascadia Mono", monospace; }
+  footer { margin: 22px 4px 4px; color: var(--muted); font-size: 13px; display: flex; flex-wrap: wrap; gap: 18px; justify-content: space-between; }
+  footer a { color: #1d4ed8; }
+  ul.tight { margin: 6px 0 8px; padding-left: 20px; } ul.tight li { margin: 3px 0; }
+  @media (max-width: 1250px) {
+    .grid { grid-template-columns: 1fr; } .span2, .span3 { grid-column: auto; }
+    header { grid-template-columns: 1fr; } .tags { justify-content: flex-start; }
+  }
+  @media print {
+    body { background: #fff; } .card { box-shadow: none; } .poster { max-width: none; padding: 0; }
+    @page { size: A1 landscape; margin: 12mm; }
+  }
+</style>
+</head>
+<body>
+<div class="poster">
+
+<header>
+  <div>
+    <h1>ICF folded MSVC EH funclets, leaving <code>.pdata</code> with duplicate entries</h1>
+    <p>When lld-link's Identical COMDAT Folding merged two byte-identical C++ <em>catch</em> funclets that belong to
+      different functions, both functions' unwind entries survived. The image ended up with several
+      <code style="background:none;color:#c4b5fd">RUNTIME_FUNCTION</code>s for the same code, each pointing at a different
+      function's EH tables. It affects MSVC objects that use <code style="background:none;color:#c4b5fd">__CxxFrameHandler3</code>:
+      all ARM64 code, and x64 code from older toolsets or built with <code style="background:none;color:#c4b5fd">/d2FH4-</code>.
+      Found in the VS2015-built FBX SDK and Unreal Engine's GoogleTest.</p>
+    <div class="legend">
+      <span class="chip"><i style="background:var(--code)"></i>function code <code>.text$mn</code></span>
+      <span class="chip"><i style="background:var(--funclet)"></i>EH funclet <code>.text$x</code></span>
+      <span class="chip"><i style="background:var(--pdata)"></i>function table <code>.pdata</code></span>
+      <span class="chip"><i style="background:var(--xdata)"></i>unwind info <code>.xdata</code></span>
+      <span class="chip"><i style="background:var(--rdata)"></i>C++ EH tables <code>$cppxdata</code></span>
+    </div>
+  </div>
+  <div class="tags">
+    <span class="tag">lld/COFF</span><span class="tag">x64</span><span class="tag">ARM64</span><span class="tag">ICF (/OPT:ICF)</span>
+    <span class="tag">MSVC objects</span><span class="tag">C++ EH (__CxxFrameHandler3)</span>
+    <span class="tag">D82883 · #199705 · #205456</span>
+  </div>
+</header>
+
+<div class="grid">
+
+  <!-- 1. Glossary -->
+  <section class="card">
+    <h2><span class="num">1</span>What these sections are</h2>
+    <dl class="glossary">
+      <dt class="c-code">.text$mn</dt>
+      <dd>A function's machine code. The <code>$suffix</code> only orders sections: the linker merges
+        everything named <code>.text$*</code> into <code>.text</code>, sorted by suffix. Inline and template
+        functions are COMDATs ("pick any"), so duplicates from different objects collapse to one.</dd>
+      <dt class="c-funclet">.text$x</dt>
+      <dd><b>EH funclets</b>: catch blocks (<code>?catch$0@…</code>) and cleanup handlers that run destructors during
+        unwinding (<code>?dtor$0@…</code>). MSVC outlines them from the parent function into this section.
+        The C++ runtime calls them with the parent's frame pointer in <code>rdx</code>.</dd>
+      <dt class="c-pdata">.pdata</dt>
+      <dd>The function table: one <code>RUNTIME_FUNCTION</code> {Begin, End, UnwindInfo} per range of
+        non-leaf code. The OS unwinder (<code>RtlLookupFunctionEntry</code>) binary-searches it by instruction
+        pointer, so it must be sorted with <b>one entry per address</b>.</dd>
+      <dt class="c-xdata">.xdata</dt>
+      <dd><code>UNWIND_INFO</code>: how to undo the prologue (unwind codes), plus an optional language handler
+        (<code>__CxxFrameHandler3</code>) and its <em>handler data</em>. For C++ that data is the address of the
+        function's <code>$cppxdata</code>.</dd>
+      <dt class="c-rdata">$cppxdata</dt>
+      <dd><code>FuncInfo</code>, the C++ EH description of the <b>parent</b> function: its state unwind map,
+        try map (<code>$tryMap</code> → <code>$handlerMap</code>, which lists the catch funclets) and
+        <code>$ip2state</code>, which maps code addresses in the parent and its funclets to EH states.</dd>
+      <dt class="c-neutral">FH3 / FH4</dt>
+      <dd>The C++ EH runtime handlers. With <code>__CxxFrameHandler3</code>, every catch funclet's <code>.xdata</code>
+        names the handler and the parent's <code>$cppxdata</code>. <code>__CxxFrameHandler4</code> (x64 only, the
+        default in current MSVC) uses compressed tables, and funclets usually get no handler of their own.</dd>
+      <dt class="c-neutral">associative</dt>
+      <dd><code>IMAGE_COMDAT_SELECT_ASSOCIATIVE</code>: a section kept or discarded together with a parent
+        section. lld models these as the parent's <em>children</em>; an associative section has no children of
+        its own.</dd>
+      <dt class="c-neutral">ICF</dt>
+      <dd>Identical COMDAT Folding. Sections with equal contents, equal relocation targets and equal associative
+        children are merged into one copy. Equality is refined iteratively over equivalence classes, so cycles
+        such as mutual recursion work.</dd>
+    </dl>
+  </section>
+
+  <!-- 2. What MSVC emits -->
+  <section class="card span2">
+    <h2><span class="num">2</span>What MSVC 2015 emits for <code>std::map</code>'s node allocation</h2>
+    <p class="muted" style="margin-top:-4px">Real layout from <code>fbxmesh.obj</code> in the FBX SDK 2019.5 (VS2015).
+      Two template functions, <code>_Tree::_Buyheadnode</code> and <code>_Tree::_Buynode0</code>, share the same
+      catch handler: <code>catch (...) { deallocate(node); throw; }</code>.</p>
+    <svg viewBox="0 0 900 486" role="img" aria-label="Two COMDAT groups with identical funclets but different EH tables">
+      <defs>
+        <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="#334155"/>
+        </marker>
+      </defs>
+      <!-- group A -->
+      <g>
+        <rect x="10" y="8" width="400" height="470" rx="16" fill="#f8fafc" stroke="#94a3b8" stroke-dasharray="6 5"/>
+        <text x="30" y="34" font-size="15" font-weight="700" fill="#0f172a">COMDAT group · _Buyheadnode</text>
+        <text x="30" y="52" font-size="12.5" fill="#475569">everything below is associative to its .text$mn</text>
+        <line x1="44" y1="140" x2="44" y2="452" stroke="#64748b" stroke-width="2"/>
+        <line x1="44" y1="140" x2="56" y2="140" stroke="#64748b" stroke-width="2"/>
+        <line x1="44" y1="452" x2="56" y2="452" stroke="#64748b" stroke-width="2"/>
+        <text x="34" y="296" font-size="12" fill="#64748b" transform="rotate(-90 34 296)" text-anchor="middle">associative children</text>
+
+        <rect x="66" y="66" width="246" height="56" rx="10" fill="#2563eb"/>
+        <text x="80" y="89" font-size="14" font-weight="700" fill="#fff" class="mono">.text$mn  _Buyheadnode</text>
+        <text x="80" y="110" font-size="12.5" fill="#dbeafe">parent code · 82 bytes</text>
+
+        <rect x="66" y="146" width="246" height="56" rx="10" fill="#16a34a"/>
+        <text x="80" y="169" font-size="14" font-weight="700" fill="#fff" class="mono">.text$x  ?catch$0</text>
+        <text x="80" y="190" font-size="12.5" fill="#dcfce7">catch funclet · 32 bytes</text>
+
+        <rect x="66" y="236" width="246" height="56" rx="10" fill="#7c3aed"/>
+        <text x="80" y="259" font-size="14" font-weight="700" fill="#fff" class="mono">.pdata  $pdata$?catch$0</text>
+        <text x="80" y="280" font-size="12.5" fill="#ede9fe">RUNTIME_FUNCTION · 12 bytes</text>
+
+        <rect x="66" y="316" width="246" height="56" rx="10" fill="#d97706"/>
+        <text x="80" y="339" font-size="14" font-weight="700" fill="#fff" class="mono">.xdata  $unwind$?catch$0</text>
+        <text x="80" y="360" font-size="12.5" fill="#fef3c7">UNWIND_INFO · __CxxFrameHandler3</text>
+
+        <rect x="66" y="396" width="246" height="56" rx="10" fill="#e11d48"/>
+        <text x="80" y="419" font-size="14" font-weight="700" fill="#fff" class="mono">.rdata  $cppxdata</text>
+        <text x="80" y="440" font-size="12.5" fill="#ffe4e6">FuncInfo → $ip2state of A</text>
+
+        <line x1="150" y1="236" x2="150" y2="205" stroke="#334155" stroke-width="2" marker-end="url(#arr)"/>
+        <text x="158" y="226" font-size="12" fill="#334155">Begin / End</text>
+        <line x1="150" y1="292" x2="150" y2="313" stroke="#334155" stroke-width="2" marker-end="url(#arr)"/>
+        <text x="158" y="308" font-size="12" fill="#334155">UnwindInfoAddress</text>
+        <line x1="150" y1="372" x2="150" y2="393" stroke="#334155" stroke-width="2" marker-end="url(#arr)"/>
+        <text x="158" y="388" font-size="12" fill="#334155">handler data</text>
+        <path d="M312,424 C372,424 372,94 315,94" fill="none" stroke="#e11d48" stroke-width="2" marker-end="url(#arr)"/>
+        <text x="390" y="262" font-size="12" fill="#be123c" transform="rotate(90 390 262)" text-anchor="middle">$ip2state → parent A's code</text>
+      </g>
+      <!-- group B -->
+      <g transform="translate(480 0)">
+        <rect x="10" y="8" width="400" height="470" rx="16" fill="#f8fafc" stroke="#94a3b8" stroke-dasharray="6 5"/>
+        <text x="30" y="34" font-size="15" font-weight="700" fill="#0f172a">COMDAT group · _Buynode0</text>
+        <text x="30" y="52" font-size="12.5" fill="#475569">everything below is associative to its .text$mn</text>
+        <line x1="44" y1="140" x2="44" y2="452" stroke="#64748b" stroke-width="2"/>
+        <line x1="44" y1="140" x2="56" y2="140" stroke="#64748b" stroke-width="2"/>
+        <line x1="44" y1="452" x2="56" y2="452" stroke="#64748b" stroke-width="2"/>
+        <text x="34" y="296" font-size="12" fill="#64748b" transform="rotate(-90 34 296)" text-anchor="middle">associative children</text>
+
+        <rect x="66" y="66" width="246" height="56" rx="10" fill="#2563eb"/>
+        <text x="80" y="89" font-size="14" font-weight="700" fill="#fff" class="mono">.text$mn  _Buynode0</text>
+        <text x="80" y="110" font-size="12.5" fill="#dbeafe">parent code · 92 bytes</text>
+
+        <rect x="66" y="146" width="246" height="56" rx="10" fill="#16a34a"/>
+        <text x="80" y="169" font-size="14" font-weight="700" fill="#fff" class="mono">.text$x  ?catch$0</text>
+        <text x="80" y="190" font-size="12.5" fill="#dcfce7">catch funclet · 32 bytes</text>
+
+        <rect x="66" y="236" width="246" height="56" rx="10" fill="#7c3aed"/>
+        <text x="80" y="259" font-size="14" font-weight="700" fill="#fff" class="mono">.pdata  $pdata$?catch$0</text>
+        <text x="80" y="280" font-size="12.5" fill="#ede9fe">RUNTIME_FUNCTION · 12 bytes</text>
+
+        <rect x="66" y="316" width="246" height="56" rx="10" fill="#d97706"/>
+        <text x="80" y="339" font-size="14" font-weight="700" fill="#fff" class="mono">.xdata  $unwind$?catch$0</text>
+        <text x="80" y="360" font-size="12.5" fill="#fef3c7">UNWIND_INFO · __CxxFrameHandler3</text>
+
+        <rect x="66" y="396" width="246" height="56" rx="10" fill="#e11d48"/>
+        <text x="80" y="419" font-size="14" font-weight="700" fill="#fff" class="mono">.rdata  $cppxdata</text>
+        <text x="80" y="440" font-size="12.5" fill="#ffe4e6">FuncInfo → $ip2state of B</text>
+
+        <line x1="150" y1="236" x2="150" y2="205" stroke="#334155" stroke-width="2" marker-end="url(#arr)"/>
+        <text x="158" y="226" font-size="12" fill="#334155">Begin / End</text>
+        <line x1="150" y1="292" x2="150" y2="313" stroke="#334155" stroke-width="2" marker-end="url(#arr)"/>
+        <text x="158" y="308" font-size="12" fill="#334155">UnwindInfoAddress</text>
+        <line x1="150" y1="372" x2="150" y2="393" stroke="#334155" stroke-width="2" marker-end="url(#arr)"/>
+        <text x="158" y="388" font-size="12" fill="#334155">handler data</text>
+        <path d="M312,424 C372,424 372,94 315,94" fill="none" stroke="#e11d48" stroke-width="2" marker-end="url(#arr)"/>
+        <text x="390" y="262" font-size="12" fill="#be123c" transform="rotate(90 390 262)" text-anchor="middle">$ip2state → parent B's code</text>
+      </g>
+      <!-- comparison column -->
+      <g font-size="13" text-anchor="middle">
+        <text x="445" y="99" font-size="26" font-weight="700" fill="#b91c1c">≠</text>
+        <text x="445" y="118" fill="#b91c1c">different</text>
+        <text x="445" y="179" font-size="26" font-weight="700" fill="#15803d">≡</text>
+        <text x="445" y="198" fill="#15803d">same bytes</text>
+        <text x="445" y="269" font-size="26" font-weight="700" fill="#15803d">≡</text>
+        <text x="445" y="288" fill="#15803d">same bytes</text>
+        <text x="445" y="349" font-size="26" font-weight="700" fill="#15803d">≡</text>
+        <text x="445" y="368" fill="#15803d">same bytes</text>
+        <text x="445" y="429" font-size="26" font-weight="700" fill="#b91c1c">≠</text>
+        <text x="445" y="448" fill="#b91c1c">other parent</text>
+      </g>
+    </svg>
+    <p class="note">The funclet, its <code>.pdata</code> and its <code>.xdata</code> are byte-for-byte identical in both
+      groups. They differ only in <em>where their relocations point</em>: each <code>.xdata</code> refers to its own
+      parent's <code>$cppxdata</code>, and each <code>$ip2state</code> covers a different parent. Note that the
+      funclet's unwind info hangs off the <b>parent</b>, not off the funclet.</p>
+  </section>
+
+  <!-- 3. Anatomy -->
+  <section class="card">
+    <h2><span class="num">3</span>Anatomy of the unwind records</h2>
+    <h3>RUNTIME_FUNCTION (.pdata, x64 = 12 bytes)</h3>
+    <div class="bytes">
+      <div class="field reloc" style="background:var(--pdata)"><b>BeginAddress</b>RVA → ?catch$0</div>
+      <div class="field reloc" style="background:var(--pdata)"><b>EndAddress</b>RVA → ?catch$0 + 0x20</div>
+      <div class="field reloc" style="background:var(--pdata)"><b>UnwindInfoAddress</b>RVA → $unwind$…</div>
+    </div>
+    <h3>UNWIND_INFO (.xdata) of the catch funclet</h3>
+    <div class="bytes">
+      <div class="field" style="background:var(--xdata)"><b>19</b>ver 1 · EHANDLER|UHANDLER</div>
+      <div class="field" style="background:var(--xdata)"><b>0A</b>prolog 10 B</div>
+      <div class="field" style="background:var(--xdata)"><b>02</b>2 codes</div>
+      <div class="field" style="background:var(--xdata)"><b>00</b>no frame reg</div>
+      <div class="field" style="background:var(--xdata)"><b>0A 32</b>@0A: sub rsp, 32</div>
+      <div class="field" style="background:var(--xdata)"><b>06 50</b>@06: push rbp</div>
+      <div class="field reloc" style="background:var(--xdata)"><b>handler</b>→ __CxxFrameHandler3</div>
+      <div class="field reloc" style="background:var(--rdata)"><b>handler data</b>→ $cppxdata (parent!)</div>
+    </div>
+    <h3>FuncInfo ($cppxdata, .rdata)</h3>
+    <div class="bytes">
+      <div class="field" style="background:var(--rdata)"><b>0x19930522</b>magic</div>
+      <div class="field" style="background:var(--rdata)"><b>2</b>maxState</div>
+      <div class="field reloc" style="background:var(--rdata)"><b>pUnwindMap</b></div>
+      <div class="field" style="background:var(--rdata)"><b>1</b>try blocks</div>
+      <div class="field reloc" style="background:var(--rdata)"><b>pTryBlockMap</b>→ handlers</div>
+      <div class="field" style="background:var(--rdata)"><b>5</b>IP map entries</div>
+      <div class="field reloc" style="background:var(--rdata)"><b>pIPtoStateMap</b>→ parent code</div>
+      <div class="field" style="background:var(--rdata)"><b>0x20</b>dispUnwindHelp</div>
+    </div>
+    <p class="note">Dashed fields are relocations. ICF compares relocation <em>targets</em> by equivalence class, not
+      by bytes. Real bytes from <code>fbxmesh.obj</code>.</p>
+    <h3>The funclet itself (identical in A and B)</h3>
+<pre><span class="cm">; ?catch$0@?0??_Buyheadnode@…@4HA   (.text$x, 32 bytes)</span>
+mov   qword ptr [rsp+10h], rdx   <span class="cm">; rdx = parent's frame</span>
+push  rbp
+sub   rsp, 20h
+mov   rbp, rdx
+mov   rcx, qword ptr [rbp+40h]   <span class="cm">; the node</span>
+call  <span class="ty">operator delete</span>
+xor   edx, edx
+xor   ecx, ecx
+call  <span class="ty">_CxxThrowException</span>       <span class="cm">; throw;  (rethrow)</span>
+nop</pre>
+  </section>
+
+  <!-- 4. What went wrong -->
+  <section class="card">
+    <h2><span class="num">4</span>What ICF produced</h2>
+    <svg viewBox="0 0 560 330" role="img" aria-label="Folded funclet with two pdata entries">
+      <defs>
+        <marker id="arr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="#334155"/>
+        </marker>
+      </defs>
+      <rect x="150" y="10" width="260" height="58" rx="10" fill="#16a34a"/>
+      <text x="280" y="35" font-size="14" font-weight="700" fill="#fff" text-anchor="middle" class="mono">?catch$0 (one folded copy)</text>
+      <text x="280" y="55" font-size="12.5" fill="#dcfce7" text-anchor="middle">used by both _Buyheadnode and _Buynode0</text>
+
+      <rect x="20" y="110" width="200" height="50" rx="10" fill="#7c3aed"/>
+      <text x="120" y="140" font-size="13.5" font-weight="700" fill="#fff" text-anchor="middle" class="mono">.pdata from group A</text>
+      <rect x="340" y="110" width="200" height="50" rx="10" fill="#7c3aed"/>
+      <text x="440" y="140" font-size="13.5" font-weight="700" fill="#fff" text-anchor="middle" class="mono">.pdata from group B</text>
+
+      <rect x="20" y="190" width="200" height="50" rx="10" fill="#d97706"/>
+      <text x="120" y="220" font-size="13.5" font-weight="700" fill="#fff" text-anchor="middle" class="mono">.xdata A</text>
+      <rect x="340" y="190" width="200" height="50" rx="10" fill="#d97706"/>
+      <text x="440" y="220" font-size="13.5" font-weight="700" fill="#fff" text-anchor="middle" class="mono">.xdata B</text>
+
+      <rect x="20" y="270" width="200" height="50" rx="10" fill="#e11d48"/>
+      <text x="120" y="300" font-size="13.5" font-weight="700" fill="#fff" text-anchor="middle" class="mono">$cppxdata of A</text>
+      <rect x="340" y="270" width="200" height="50" rx="10" fill="#e11d48"/>
+      <text x="440" y="300" font-size="13.5" font-weight="700" fill="#fff" text-anchor="middle" class="mono">$cppxdata of B</text>
+
+      <path d="M120,110 C120,86 196,82 230,70" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#arr2)"/>
+      <path d="M440,110 C440,86 364,82 330,70" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#arr2)"/>
+      <line x1="120" y1="160" x2="120" y2="187" stroke="#334155" stroke-width="2" marker-end="url(#arr2)"/>
+      <line x1="440" y1="160" x2="440" y2="187" stroke="#334155" stroke-width="2" marker-end="url(#arr2)"/>
+      <line x1="120" y1="240" x2="120" y2="267" stroke="#334155" stroke-width="2" marker-end="url(#arr2)"/>
+      <line x1="440" y1="240" x2="440" y2="267" stroke="#334155" stroke-width="2" marker-end="url(#arr2)"/>
+      <text x="280" y="132" font-size="12.5" fill="#b91c1c" text-anchor="middle" font-weight="700">same</text>
+      <text x="280" y="148" font-size="12.5" fill="#b91c1c" text-anchor="middle" font-weight="700">Begin / End</text>
+      <text x="280" y="220" font-size="12.5" fill="#b91c1c" text-anchor="middle" font-weight="700">different</text>
+    </svg>
+    <h3>Resulting function table (FBX reproducer, lld <code>main</code>)</h3>
+    <table>
+      <tr><th>BeginAddress</th><th>EndAddress</th><th>UnwindInfoAddress</th></tr>
+      <tr><td class="mono">0x5000F0</td><td class="mono">0x500110</td><td class="mono">0x6E6B20</td></tr>
+      <tr><td class="mono">0x5000F0</td><td class="mono">0x500110</td><td class="mono">0x697768</td></tr>
+      <tr><td class="mono">0x5000F0</td><td class="mono">0x500110</td><td class="mono">0x6EAE58</td></tr>
+      <tr><td colspan="3" class="muted">… <b>35 entries</b> for one 32-byte catch funclet, each with different EH tables</td></tr>
+    </table>
+    <div class="callout">
+      <b>Why it matters.</b> <code>RtlLookupFunctionEntry</code> binary-searches the table and returns <em>one</em> of
+      the duplicates. A rethrow inside the catch block can then be handled with <b>another function's</b> state maps
+      and frame layout. Post-link tools that validate <code>.pdata</code> also reject the image.
+    </div>
+  </section>
+
+  <!-- 5. Why ICF missed it -->
+  <section class="card">
+    <h2><span class="num">5</span>Why ICF didn't see the difference</h2>
+    <p>For two candidate sections, ICF checks:</p>
+<pre><span class="kw">equal</span>(a, b) = <span class="ty">contents</span>(a) == <span class="ty">contents</span>(b)
+          &amp;&amp; <span class="ty">reloc targets</span>(a) ≡ <span class="ty">reloc targets</span>(b)
+          &amp;&amp; <span class="ty">children</span>(a)      ≡ <span class="ty">children</span>(b)   <span class="cm">// .pdata/.xdata</span></pre>
+    <ul class="tight">
+      <li>For a normal function, its <code>.pdata</code> and <code>.xdata</code> are its <b>children</b>, so differing
+        unwind info prevents the fold.</li>
+      <li>A funclet is itself an <b>associative child</b> of its parent. Its <code>.pdata</code> is a
+        <em>sibling</em>, not a child, and <code>children(.text$x) = ∅</code>.</li>
+      <li>The funclet's code relocations (<code>operator delete</code>, <code>_CxxThrowException</code>) are identical.</li>
+    </ul>
+    <div class="callout">⇒ Two funclets from different parents compare <b>equal</b> and are folded. Their parents
+      are not folded: each parent's <code>$cppxdata</code> is unique, and lld treats every section of an MSVC object
+      as address-significant because there's no <code>.llvm_addrsig</code>. So both parents' <code>.pdata</code>
+      entries survive, both pointing at the one folded funclet.</div>
+    <div class="callout info"><b>Which funclets are affected?</b> Funclets whose <code>.xdata</code> names an EH
+      handler, such as FH3 catch funclets that end in <code>throw;</code> (no continuation address back into the
+      parent, so the code is identical across parents). Funclets whose <code>.xdata</code> has no handler are
+      byte-identical everywhere and fold <em>correctly</em>, along with their <code>.pdata</code>.</div>
+  </section>
+
+  <!-- 6. Who is affected -->
+  <section class="card span3">
+    <h2><span class="num">6</span>Who is affected: FH3 + a separate funclet section + the parent's <code>$cppxdata</code></h2>
+    <div style="display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:22px;align-items:start">
+      <div>
+        <table>
+          <tr><th>Compiler and target</th><th>EH handler</th><th>Funclets live in</th><th>lld <code>main</code></th></tr>
+          <tr><td>MSVC VS2015, x64 (FBX SDK, <code>gtest.lib</code>)</td><td>FH3</td><td>own <code>.text$x</code></td><td class="badv">duplicates</td></tr>
+          <tr><td>MSVC 19.44 / 19.52, x64, <code>/d2FH4-</code></td><td>FH3</td><td>own <code>.text$x</code></td><td class="badv">duplicates</td></tr>
+          <tr><td>MSVC 19.50, ARM64, any flags</td><td>FH3</td><td>own <code>.text$x</code></td><td class="badv">duplicates</td></tr>
+          <tr><td>MSVC 19.44 / 19.52, x64, default</td><td>FH4</td><td>own <code>.text$x</code></td><td class="good">correct: no handler on the funclet</td></tr>
+          <tr><td>clang-cl 23.1.3, x64 and ARM64</td><td>FH3</td><td>the parent's <code>.text</code></td><td class="good">correct: folds only with the whole function</td></tr>
+          <tr><td>any compiler, 32-bit x86</td><td colspan="2">frame-based SEH, no <code>.pdata</code></td><td class="good">not applicable</td></tr>
+        </table>
+        <p class="note">All three conditions are needed: an EH handler on the funclet, the funclet in its own section, and
+          handler data pointing at the parent's tables. Only MSVC's output combines them.</p>
+      </div>
+      <div>
+        <h3 style="margin-top:0">Catch funclet <code>.xdata</code>: FH3 vs FH4 (same code)</h3>
+        <div class="bytes">
+          <div class="field" style="background:var(--xdata)"><b>19</b>flags: EHANDLER|UHANDLER</div>
+          <div class="field" style="background:var(--xdata)"><b>0A 02 00</b>prolog, 2 codes</div>
+          <div class="field" style="background:var(--xdata)"><b>0A 32 06 50</b>unwind codes</div>
+          <div class="field reloc" style="background:var(--xdata)"><b>handler</b>→ __CxxFrameHandler3</div>
+          <div class="field reloc" style="background:var(--rdata)"><b>handler data</b>→ parent's $cppxdata</div>
+        </div>
+        <div class="bytes">
+          <div class="field" style="background:var(--funclet)"><b>01</b>flags: none</div>
+          <div class="field" style="background:var(--funclet)"><b>0A 02 00</b>prolog, 2 codes</div>
+          <div class="field" style="background:var(--funclet)"><b>0A 32 06 50</b>unwind codes</div>
+          <div class="field" style="background:#94a3b8"><b>(end)</b>FH4: no handler, no parent data</div>
+        </div>
+        <div class="callout"><b>ARM64 is always FH3.</b> cl 19.50 emits <code>__CxxFrameHandler3</code> even with
+          <code>/d2FH4</code>, and <code>arm64\libvcruntime.lib</code> has no <code>__CxxFrameHandler4</code>. Any
+          MSVC-built ARM64 code with <code>try</code>/<code>catch</code> can hit this today.</div>
+        <div class="callout ok"><b>Clang also uses FH3</b>, but emits funclets into the parent's own section and puts
+          <code>$cppxdata</code> in <code>.xdata</code>, so every <code>.pdata</code> describes its own section.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 7. The fix -->
+  <section class="card span2">
+    <h2><span class="num">7</span>The fix: treat a <code>.pdata</code> that describes a section as part of that section's identity</h2>
+    <div style="display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:18px;align-items:start">
+      <div>
+<pre style="font-size:12px"><span class="cm">// lld/COFF/ICF.cpp</span>
+<span class="cm">// A .pdata section usually describes the section it is associated with, but</span>
+<span class="cm">// MSVC emits EH funclets into .text$x sections that are associative to the</span>
+<span class="cm">// parent function, and associates the funclets' .pdata and .xdata with the</span>
+<span class="cm">// parent too. With __CxxFrameHandler3, which MSVC uses on ARM64, and on x64</span>
+<span class="cm">// with /d2FH4- or older toolsets, a funclet's .xdata refers to the parent's EH</span>
+<span class="cm">// tables ($cppxdata). Record which sections are described by such .pdata, so</span>
+<span class="cm">// that they are only folded if their unwind info is equal as well. Clang emits</span>
+<span class="cm">// funclets into the parent's section, so its .pdata is never recorded here.</span>
+<span class="kw">void</span> <span class="ty">ICF</span>::findForeignPdata() {
+  <span class="kw">for</span> (<span class="ty">Chunk</span> *c : ctx.driver.getChunks()) {
+    <span class="kw">auto</span> *parent = dyn_cast&lt;<span class="ty">SectionChunk</span>&gt;(c);
+    <span class="kw">if</span> (!parent || !parent-&gt;live)
+      <span class="kw">continue</span>;
+    <span class="kw">for</span> (<span class="kw">const</span> <span class="ty">SectionChunk</span> &amp;pdata : parent-&gt;children()) {
+      <span class="kw">if</span> (pdata.getSectionName().split(<span class="st">'$'</span>).first != <span class="st">".pdata"</span>)
+        <span class="kw">continue</span>;
+      <span class="kw">for</span> (<span class="ty">Symbol</span> *sym : pdata.symbols()) {
+        <span class="kw">auto</span> *d = dyn_cast_or_null&lt;<span class="ty">DefinedRegular</span>&gt;(sym);
+        <span class="kw">if</span> (!d)
+          <span class="kw">continue</span>;
+        <span class="ty">SectionChunk</span> *target = d-&gt;getChunk();
+        <span class="kw">if</span> (target == parent || !(target-&gt;getOutputCharacteristics() &amp;
+                                  llvm::COFF::IMAGE_SCN_MEM_EXECUTE))
+          <span class="kw">continue</span>;
+        <span class="ty">SmallVector</span>&lt;<span class="kw">const</span> <span class="ty">SectionChunk</span> *, <span class="nu">1</span>&gt; &amp;v = foreignPdata[target];
+        <span class="kw">if</span> (v.empty() || v.back() != &amp;pdata)
+          v.push_back(&amp;pdata);
+      }
+    }
+  }
+}
+
+<span class="kw">bool</span> <span class="ty">ICF</span>::assocEquals(<span class="kw">const</span> <span class="ty">SectionChunk</span> *a, <span class="kw">const</span> <span class="ty">SectionChunk</span> *b) {
+  <span class="cm">// … children compared by equivalence class, as before …</span>
+  <span class="kw">return</span> std::equal(ra.begin(), ra.end(), rb.begin(), rb.end(), eq) &amp;&amp;
+<span class="hl"><span class="add">         llvm::equal(make_pointee_range(getForeignPdata(a)),</span></span>
+<span class="hl"><span class="add">                     make_pointee_range(getForeignPdata(b)), eq);</span></span>
+}
+<span class="cm">// hashRelocs() also mixes in the foreign .pdata, like it does for children.</span></pre>
+      </div>
+      <div>
+        <svg viewBox="0 0 440 400" role="img" aria-label="Equivalence chain">
+          <defs>
+            <marker id="arr3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" fill="#334155"/>
+            </marker>
+          </defs>
+          <text x="10" y="20" font-size="14" font-weight="700" fill="#0f172a">FH3 catch funclets</text>
+          <rect x="10" y="32" width="190" height="40" rx="9" fill="#16a34a"/>
+          <text x="105" y="57" font-size="13" fill="#fff" text-anchor="middle" class="mono">catch A ≟ catch B</text>
+          <rect x="10" y="94" width="190" height="40" rx="9" fill="#7c3aed"/>
+          <text x="105" y="119" font-size="13" fill="#fff" text-anchor="middle" class="mono">.pdata A ≟ .pdata B</text>
+          <rect x="10" y="156" width="190" height="40" rx="9" fill="#d97706"/>
+          <text x="105" y="181" font-size="13" fill="#fff" text-anchor="middle" class="mono">.xdata A ≟ .xdata B</text>
+          <rect x="10" y="218" width="190" height="40" rx="9" fill="#e11d48"/>
+          <text x="105" y="243" font-size="13" fill="#fff" text-anchor="middle" class="mono">$cppxdata A ≠ B</text>
+          <line x1="105" y1="72" x2="105" y2="91" stroke="#ca8a04" stroke-width="3" marker-end="url(#arr3)"/>
+          <text x="112" y="87" font-size="11.5" fill="#a16207" font-weight="700">new edge</text>
+          <line x1="105" y1="134" x2="105" y2="153" stroke="#334155" stroke-width="2" marker-end="url(#arr3)"/>
+          <line x1="105" y1="196" x2="105" y2="215" stroke="#334155" stroke-width="2" marker-end="url(#arr3)"/>
+          <text x="10" y="286" font-size="14" font-weight="700" fill="#b91c1c">✗ not folded (like link.exe)</text>
+
+          <text x="240" y="20" font-size="14" font-weight="700" fill="#0f172a">FH4 catch funclets</text>
+          <rect x="240" y="32" width="190" height="40" rx="9" fill="#16a34a"/>
+          <text x="335" y="57" font-size="13" fill="#fff" text-anchor="middle" class="mono">catch C ≟ catch D</text>
+          <rect x="240" y="94" width="190" height="40" rx="9" fill="#7c3aed"/>
+          <text x="335" y="119" font-size="13" fill="#fff" text-anchor="middle" class="mono">.pdata C ≟ .pdata D</text>
+          <rect x="240" y="156" width="190" height="40" rx="9" fill="#d97706"/>
+          <text x="335" y="181" font-size="13" fill="#fff" text-anchor="middle" class="mono">.xdata: no handler</text>
+          <line x1="335" y1="72" x2="335" y2="91" stroke="#ca8a04" stroke-width="3" marker-end="url(#arr3)"/>
+          <line x1="335" y1="134" x2="335" y2="153" stroke="#334155" stroke-width="2" marker-end="url(#arr3)"/>
+          <text x="240" y="224" font-size="14" font-weight="700" fill="#15803d">✓ folded, one .pdata entry</text>
+
+          <rect x="10" y="306" width="420" height="86" rx="12" fill="#f8fafc" stroke="#cbd5e1"/>
+          <text x="24" y="330" font-size="13" fill="#0f172a" font-weight="700">The funclet ⇄ .pdata cycle needs no special handling</text>
+          <text x="24" y="352" font-size="12.5" fill="#475569">.pdata points back at the funclet (BeginAddress). ICF starts</text>
+          <text x="24" y="370" font-size="12.5" fill="#475569">from "all equal" and only splits classes, so cycles resolve</text>
+          <text x="24" y="388" font-size="12.5" fill="#475569">exactly like mutually recursive functions do.</text>
+        </svg>
+        <div class="callout ok" style="margin-top:12px"><b>+56 / −5 lines</b> in <code>ICF.cpp</code>. No
+          machine-specific <code>RUNTIME_FUNCTION</code> parsing and no byte-wise <code>.xdata</code> comparison:
+          it reuses ICF's equivalence classes, which already follow <code>.xdata</code> → <code>$cppxdata</code>.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 8. Results -->
+  <section class="card">
+    <h2><span class="num">8</span>Results</h2>
+    <div class="kpis">
+      <div class="kpi"><b class="badv">40 → 0</b><span>duplicated addresses, FBX SDK lib</span></div>
+      <div class="kpi"><b class="badv">6 → 0</b><span>duplicated addresses, UE game client (gtest.lib)</span></div>
+      <div class="kpi"><b>103 ms</b><span>findForeignPdata on 4.87 M chunks</span></div>
+    </div>
+    <h3>FBX SDK 2019.5, whole x64 <code>libfbxsdk-mt.lib</code></h3>
+    <table>
+      <tr><th>Linker</th><th>Dup. addresses</th><th>Funclet folds</th><th>.text</th></tr>
+      <tr><td>lld <code>main</code></td><td class="n badv">40</td><td class="n">512</td><td class="n">0x55FB52</td></tr>
+      <tr class="us"><td>lld + fix</td><td class="n good">0</td><td class="n">466</td><td class="n">0x561A32</td></tr>
+      <tr><td>no ICF for <code>.text$x</code></td><td class="n good">0</td><td class="n">0</td><td class="n">0x56BC12</td></tr>
+      <tr><td>MSVC link.exe</td><td class="n good">0</td><td class="n">581</td><td class="n">0x54C88C</td></tr>
+    </table>
+    <p class="note">link.exe only folds these funclets when it also folds their parents (41 of 41 cases checked).
+      It's smaller overall because it can fold whole functions that have C++ EH.</p>
+    <h3>A large Unreal Engine project</h3>
+    <table>
+      <tr><th>Binary</th><th>Before</th><th>Fix</th></tr>
+      <tr><td>Shipped game client, Shipping build (LLD 20.1.8)</td><td class="n badv">6</td><td class="n">—</td></tr>
+      <tr><td>Game client, Development + /OPT:ICF</td><td class="n badv">6</td><td class="n good">0</td></tr>
+      <tr><td>Editor, Development, 683 DLLs + /OPT:ICF</td><td class="n">0</td><td class="n">0</td></tr>
+    </table>
+    <p class="note">All six come from <code>ThirdParty/GoogleTest/…/VS2015/MinSizeRel/gtest.lib</code>. ICF iterations
+      are unchanged (19 → 19); total link time stays within noise (11.5 s → 11.4 s).</p>
+    <h3>Minimal reproducer (section 10)</h3>
+    <table>
+      <tr><th>Build</th><th>lld <code>main</code></th><th>Fix</th><th>link.exe</th></tr>
+      <tr><td>MSVC 19.52 x64 <code>/d2FH4-</code></td><td class="n badv">1</td><td class="n good">0</td><td class="n good">0</td></tr>
+      <tr><td>MSVC 19.50 ARM64, default</td><td class="n badv">1</td><td class="n good">0</td><td class="n good">0</td></tr>
+      <tr><td>MSVC 19.52 x64, default (FH4)</td><td class="n">0</td><td class="n">0</td><td class="n">0</td></tr>
+      <tr><td>clang-cl 23.1.3 x64 / ARM64</td><td class="n">0</td><td class="n">—</td><td class="n">—</td></tr>
+    </table>
+  </section>
+
+  <!-- 9. Approaches -->
+  <section class="card">
+    <h2><span class="num">9</span>Approaches compared</h2>
+    <table>
+      <tr><th>Approach</th><th>What it does</th><th>Outcome</th></tr>
+      <tr><td><a href="https://reviews.llvm.org/D82883">D82883</a> (2020)</td>
+        <td>After writing, drop entries with the same BeginAddress from the sorted table</td>
+        <td class="badv">Keeps the bad fold</td></tr>
+      <tr><td><a href="https://github.com/llvm/llvm-project/pull/199705">#199705</a></td>
+        <td>Before layout, mark <code>.pdata</code> chunks with the same Begin/End dead</td>
+        <td class="badv">Keeps the bad fold</td></tr>
+      <tr><td>rnk on D82883</td>
+        <td>Don't run ICF on <code>.text$x</code> at all</td>
+        <td>Correct; loses about 41 KB of safe folds on FBX</td></tr>
+      <tr><td><a href="https://github.com/llvm/llvm-project/pull/205456">#205456</a></td>
+        <td>Parse <code>RUNTIME_FUNCTION</code>s; compare <code>.xdata</code> structurally (about 220 lines)</td>
+        <td>Correct; needs a rebase onto ICF hashing; AMD64/ARM64 single-entry only</td></tr>
+      <tr class="us"><td><b>This change</b></td>
+        <td>A <code>.pdata</code> that describes a section joins that section's ICF equality (about 50 lines)</td>
+        <td class="good">Correct; same results as link.exe</td></tr>
+    </table>
+  </section>
+
+  <!-- 10. Reproduce -->
+  <section class="card">
+    <h2><span class="num">10</span>Reproduce it with plain MSVC</h2>
+<pre><span class="cm">// min.cpp</span>
+<span class="kw">#include</span> <span class="st">&lt;new&gt;</span>
+<span class="kw">struct</span> <span class="ty">Node</span> { <span class="ty">Node</span> *next; };
+
+<span class="kw">__declspec</span>(noinline) <span class="kw">void</span> construct(<span class="ty">Node</span> *n) {
+  <span class="kw">if</span> (!n)
+    <span class="kw">throw</span> <span class="nu">1</span>;
+  n-&gt;next = <span class="kw">nullptr</span>;
+}
+
+<span class="cm">// Different code, same catch handler.</span>
+<span class="kw">template</span> &lt;<span class="kw">int</span> N&gt; <span class="kw">__declspec</span>(noinline) <span class="ty">Node</span> *make() {
+  <span class="ty">Node</span> *n = <span class="kw">static_cast</span>&lt;<span class="ty">Node</span> *&gt;(::<span class="kw">operator</span> <span class="kw">new</span>(<span class="kw">sizeof</span>(<span class="ty">Node</span>)));
+  <span class="kw">try</span> {
+    <span class="kw">for</span> (<span class="kw">int</span> i = <span class="nu">0</span>; i &lt;= N; ++i)
+      construct(n);
+  } <span class="kw">catch</span> (...) {
+    ::<span class="kw">operator</span> <span class="kw">delete</span>(n);
+    <span class="kw">throw</span>;
+  }
+  <span class="kw">return</span> n;
+}
+
+<span class="kw">int</span> main(<span class="kw">int</span> argc, <span class="kw">char</span> **) {
+  <span class="ty">Node</span> *(*<span class="kw">const</span> fns[])() = {make&lt;<span class="nu">0</span>&gt;, make&lt;<span class="nu">1</span>&gt;};
+  <span class="kw">return</span> fns[argc &amp; <span class="nu">1</span>]() != <span class="kw">nullptr</span>;
+}</pre>
+<pre><span class="cm">rem x64 (vcvars64.bat): FH3 needs /d2FH4-</span>
+cl /c /O2 /EHsc /Gy /d2FH4- min.cpp
+lld-link min.obj /out:min.exe
+<span class="cm">rem ARM64 (vcvarsamd64_arm64.bat): default flags</span>
+cl /c /O2 /EHsc /Gy min.cpp
+lld-link /machine:arm64 min.obj /out:min.exe</pre>
+<pre><span class="cm"># PowerShell; x64 prints StartAddress, ARM64 Function</span>
+llvm-readobj --unwind min.exe |
+  Select-String <span class="st">'^    (StartAddress|Function):'</span> |
+  Group-Object Line | Where-Object Count -gt <span class="nu">1</span></pre>
+    <p class="note">lld <code>main</code>: one address listed twice. With the fix: nothing. The FBX SDK reproducer
+      shows 29 duplicated addresses.</p>
+  </section>
+
+  <!-- 11. Tests -->
+  <section class="card">
+    <h2><span class="num">11</span>Regression tests (MSVC shape)</h2>
+    <p class="muted" style="margin-top:-4px"><code>lld/test/COFF/icf-pdata-funclet.s</code>: four parents, four
+      funclets with identical code. Only the <code>.xdata</code> differs:</p>
+<pre>	.section	.text$x,<span class="st">"xr"</span>,associative,parent_a
+catch_a:                    <span class="cm"># same code in catch_a..d</span>
+	movq	%rdx, <span class="nu">16</span>(%rsp)
+	…
+	callq	_CxxThrowException
+
+	.section	.xdata,<span class="st">"dr"</span>,associative,parent_a
+unwind_catch_a:             <span class="cm"># FH3: a, b</span>
+	.long	<span class="nu">0x00020a19</span>
+	.long	<span class="nu">0x5006320a</span>
+	.long	__CxxFrameHandler3@IMGREL
+	.long	cppxdata_a@IMGREL
+
+	.section	.xdata,<span class="st">"dr"</span>,associative,parent_c
+unwind_catch_c:             <span class="cm"># FH4: c, d</span>
+	.long	<span class="nu">0x00020a01</span>
+	.long	<span class="nu">0x5006320a</span>
+
+	.section	.pdata,<span class="st">"dr"</span>,associative,parent_a
+	.long	catch_a@IMGREL
+	.long	catch_a@IMGREL+<span class="nu">32</span>
+	.long	unwind_catch_a@IMGREL</pre>
+<pre><span class="lbl"># CHECK:      Name: catch_a</span>
+<span class="lbl"># CHECK-NEXT: RVA: 0x1019</span>
+<span class="lbl"># CHECK:      Name: catch_b</span>
+<span class="lbl"># CHECK-NEXT: RVA: 0x1039</span>
+<span class="lbl"># CHECK:      Name: catch_c</span>
+<span class="lbl"># CHECK-NEXT: RVA: 0x1059</span>
+<span class="lbl"># CHECK:      Name: catch_d</span>
+<span class="lbl"># CHECK-NEXT: RVA: 0x1059</span></pre>
+    <p class="note">On <code>main</code> all four fold to <code>0x1019</code> with three <code>.pdata</code> entries.
+      <code>icf-pdata-funclet-arm64.s</code> covers the same case with 8-byte ARM64 <code>.pdata</code>, plus
+      funclets with packed unwind data, which have no <code>.xdata</code>.</p>
+  </section>
+
+</div>
+
+<footer>
+  <span>lld COFF ICF · funclet unwind info · investigation of December 2026</span>
+  <span>
+    <a href="https://reviews.llvm.org/D82883">D82883</a> ·
+    <a href="https://github.com/llvm/llvm-project/pull/199705">#199705</a> ·
+    <a href="https://github.com/llvm/llvm-project/pull/205456">#205456</a> ·
+    <a href="https://learn.microsoft.com/en-us/cpp/build/exception-handling-x64">x64 exception handling (Microsoft Learn)</a>
+  </span>
+</footer>
+
+</div>
+</body>
+</html>
