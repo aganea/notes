@@ -44,7 +44,7 @@ svg path[data-tip]:hover { opacity: 0.8; }
 <h1>rpmalloc 135082e in LLVM's lld-link on Windows</h1>
 <p class="sub">Notes for rpmalloc's author, December 2026</p>
 
-<p class="lede">These are notes on rpmalloc's develop branch at <code>135082e</code>, used as the CRT allocator of
+<p class="lede">These are notes on rpmalloc's develop branch at <a href="https://github.com/mjansson/rpmalloc/commit/135082e56250f9338a15c41d3df4bf8a3547c721"><code>135082e</code></a>, used as the CRT allocator of
 LLVM's <code>lld-link</code> on Windows, measured against the 1.4.5 fork that LLVM ships today. The vendored copy is
 clang-formatted to LLVM's style; otherwise it preprocesses to the same tokens as upstream's.
 <code>lld-link</code> was built with clang-cl (ThinLTO, <code>-O3 -march=native</code>, no assertions), with
@@ -74,11 +74,11 @@ test/stress.c:365:28: error: 'getenv' is deprecated: This function or variable m
 <code>build.ninja</code>, the suite builds with clang-cl 23.1.3 (<code>configure.py -t windows --toolchain clang -c
 release -a x86-64</code>), and every test passes: <code>rpmalloc-test</code>, <code>-finalize</code>,
 <code>-keyorder</code>, <code>-nooverride</code>, <code>-unload</code> and <code>-valloc</code>. cl 19.38 and 19.44
-build rpmalloc.c without warnings with <code>/std:c17 /experimental:c11atomics</code>. In LLVM, with 135082e, the Support unit
+build rpmalloc.c without warnings with <code>/std:c17 /experimental:c11atomics</code>. In LLVM, with rpmalloc <a href="https://github.com/mjansson/rpmalloc/commit/135082e56250f9338a15c41d3df4bf8a3547c721">135082e</a>, the Support unit
 tests pass with both compilers, and so do a <code>libclang.dll</code> load, parse and unload test and a DLL that is
 unloaded before the process starts another thread.</p>
 
-<h2>2. 1.4.5 against 135082e</h2>
+<h2>2. 1.4.5 against rpmalloc <a href="https://github.com/mjansson/rpmalloc/commit/135082e56250f9338a15c41d3df4bf8a3547c721">135082e</a></h2>
 <p>We ran 253 links, each with every build twice, in the order A B C D D C B A (the fourth
 build has an lld change that this page leaves out). For each
 link and build, the time is the faster of the two runs and the memory is their mean. The links are
@@ -88,25 +88,25 @@ build, LLVM tools, and a few large single binaries. In total, peak private memor
 181 to 178 s.</p>
 <div class="panels"><svg viewBox="0 0 400 202" width="400" height="202" role="img" aria-label="Peak private memory, summed over the links"><text x="0" y="14" class="ptitle">Peak private memory, summed over the links</text><line x1="118.1" x2="118.1" y1="24" y2="182" class="grid"/><text x="118.1" y="196" class="tick" text-anchor="middle">−50%</text><line x1="155.8" x2="155.8" y1="24" y2="182" class="grid"/><text x="155.8" y="196" class="tick" text-anchor="middle">−40%</text><line x1="193.4" x2="193.4" y1="24" y2="182" class="grid"/><text x="193.4" y="196" class="tick" text-anchor="middle">−30%</text><line x1="231.1" x2="231.1" y1="24" y2="182" class="grid"/><text x="231.1" y="196" class="tick" text-anchor="middle">−20%</text><line x1="268.7" x2="268.7" y1="24" y2="182" class="grid"/><text x="268.7" y="196" class="tick" text-anchor="middle">−10%</text><line x1="306.4" x2="306.4" y1="24" y2="182" class="grid"/><text x="306.4" y="196" class="tick" text-anchor="middle">0</text><line x1="344.0" x2="344.0" y1="24" y2="182" class="grid"/><text x="344.0" y="196" class="tick" text-anchor="middle">+10%</text><line x1="306.4" x2="306.4" y1="24" y2="182" class="axis"/><text x="0" y="49.0" class="lab">UE editor DLLs</text><path d="M306.4,38.0H140.8Q136.8,38.0 136.8,42.0V48.0Q136.8,52.0 140.8,52.0H306.4Z" class="s1" data-tip="UE game editor DLLs: 76.4 → 42.0 GB over 171 links"/><text x="310.4" y="49.0" class="val" text-anchor="start">−45%</text><text x="0" y="79.0" class="lab">Chromium DLLs</text><path d="M306.4,68.0H183.1Q179.1,68.0 179.1,72.0V78.0Q179.1,82.0 183.1,82.0H306.4Z" class="s1" data-tip="Chromium DLLs, debug component build: 22.0 → 14.6 GB over 39 links"/><text x="175.1" y="79.0" class="val" text-anchor="end">−34%</text><text x="0" y="109.0" class="lab">LLVM tools</text><path d="M306.4,98.0H291.0Q287.0,98.0 287.0,102.0V108.0Q287.0,112.0 291.0,112.0H306.4Z" class="s1" data-tip="LLVM tools, Release + assertions: 24.3 → 23.0 GB over 30 links"/><text x="283.0" y="109.0" class="val" text-anchor="end">−5%</text><text x="0" y="139.0" class="lab">LLVM + engine</text><path d="M306.4,128.0H285.3Q281.3,128.0 281.3,132.0V138.0Q281.3,142.0 285.3,142.0H306.4Z" class="s1" data-tip="LLVM and internal game engine binaries: 20.1 → 18.7 GB over 10 links"/><text x="277.3" y="139.0" class="val" text-anchor="end">−7%</text><text x="0" y="169.0" class="lab">Largest 3</text><path d="M306.4,158.0H277.7Q273.7,158.0 273.7,162.0V168.0Q273.7,172.0 277.7,172.0H306.4Z" class="s1" data-tip="Largest: UE game client, chrome.dll, browser_tests.exe: 31.3 → 28.6 GB over 3 links"/><text x="269.7" y="169.0" class="val" text-anchor="end">−9%</text></svg><svg viewBox="0 0 400 202" width="400" height="202" role="img" aria-label="Wall time, median change per link"><text x="0" y="14" class="ptitle">Wall time, median change per link</text><line x1="118.0" x2="118.0" y1="24" y2="182" class="grid"/><text x="118.0" y="196" class="tick" text-anchor="middle">−10%</text><line x1="174.5" x2="174.5" y1="24" y2="182" class="grid"/><text x="174.5" y="196" class="tick" text-anchor="middle">−5%</text><line x1="231.0" x2="231.0" y1="24" y2="182" class="grid"/><text x="231.0" y="196" class="tick" text-anchor="middle">0</text><line x1="287.5" x2="287.5" y1="24" y2="182" class="grid"/><text x="287.5" y="196" class="tick" text-anchor="middle">+5%</text><line x1="344.0" x2="344.0" y1="24" y2="182" class="grid"/><text x="344.0" y="196" class="tick" text-anchor="middle">+10%</text><line x1="231.0" x2="231.0" y1="24" y2="182" class="axis"/><text x="0" y="49.0" class="lab">UE editor DLLs</text><path d="M231.0,38.0H227.1Q223.2,38.0 223.2,41.9V48.1Q223.2,52.0 227.1,52.0H231.0Z" class="s1" data-tip="UE game editor DLLs: median change of the per-link wall time, 171 links; total 53 → 53 s"/><text x="219.2" y="49.0" class="val" text-anchor="end">−0.7%</text><text x="0" y="79.0" class="lab">Chromium DLLs</text><path d="M231.0,68.0H231.7Q232.3,68.0 232.3,68.7V81.3Q232.3,82.0 231.7,82.0H231.0Z" class="s1" data-tip="Chromium DLLs, debug component build: median change of the per-link wall time, 39 links; total 18 → 17 s"/><text x="236.3" y="79.0" class="val" text-anchor="start">+0.1%</text><text x="0" y="109.0" class="lab">LLVM tools</text><path d="M231.0,98.0H243.9Q247.9,98.0 247.9,102.0V108.0Q247.9,112.0 243.9,112.0H231.0Z" class="s1" data-tip="LLVM tools, Release + assertions: median change of the per-link wall time, 30 links; total 25 → 25 s"/><text x="251.9" y="109.0" class="val" text-anchor="start">+1.5%</text><text x="0" y="139.0" class="lab">LLVM + engine</text><path d="M231.0,128.0H218.9Q214.9,128.0 214.9,132.0V138.0Q214.9,142.0 218.9,142.0H231.0Z" class="s1" data-tip="LLVM and internal game engine binaries: median change of the per-link wall time, 10 links; total 30 → 29 s"/><text x="210.9" y="139.0" class="val" text-anchor="end">−1.4%</text><text x="0" y="169.0" class="lab">Largest 3</text><path d="M231.0,158.0H218.7Q214.7,158.0 214.7,162.0V168.0Q214.7,172.0 218.7,172.0H231.0Z" class="s1" data-tip="Largest: UE game client, chrome.dll, browser_tests.exe: median change of the per-link wall time, 3 links; total 55 → 53 s"/><text x="210.7" y="169.0" class="val" text-anchor="end">−1.4%</text></svg></div>
 <p class="cap">Peak private memory is the process's peak commit (<code>PeakPagefileUsage</code>). The bars are
-135082e against 1.4.5. Hover a bar for the values.</p>
+rpmalloc <a href="https://github.com/mjansson/rpmalloc/commit/135082e56250f9338a15c41d3df4bf8a3547c721">135082e</a> against 1.4.5. Hover a bar for the values.</p>
 <table class="num"><thead><tr><th>links</th><th>n</th><th>peak private, summed</th><th>change</th><th>peak working set, change</th><th>wall, summed</th><th>wall, median per link</th><th>&gt;5% slower</th></tr></thead><tbody><tr><td>UE game editor DLLs</td><td>171</td><td>76.4 → 42.0 GB</td><td>−34.4 GB (−45%)</td><td>−2.7 GB</td><td>53 → 53 s</td><td>−0.7%</td><td>1</td></tr><tr><td>Chromium DLLs, debug component build</td><td>39</td><td>22.0 → 14.6 GB</td><td>−7.5 GB (−34%)</td><td>−1.9 GB</td><td>18 → 17 s</td><td>+0.1%</td><td>1</td></tr><tr><td>LLVM tools, Release + assertions</td><td>30</td><td>24.3 → 23.0 GB</td><td>−1.2 GB (−5%)</td><td>−2.1 GB</td><td>25 → 25 s</td><td>+1.5%</td><td>2</td></tr><tr><td>LLVM and internal game engine binaries</td><td>10</td><td>20.1 → 18.7 GB</td><td>−1.3 GB (−7%)</td><td>−3.0 GB</td><td>30 → 29 s</td><td>−1.4%</td><td>0</td></tr><tr><td>Largest: UE game client, chrome.dll, browser_tests.exe</td><td>3</td><td>31.3 → 28.6 GB</td><td>−2.7 GB (−9%)</td><td>−4.3 GB</td><td>55 → 53 s</td><td>−1.4%</td><td>0</td></tr><tr><td><b>All</b></td><td>253</td><td>174.1 → 127.0 GB</td><td><b>−47.1 GB (−27%)</b></td><td>−14.0 GB</td><td>181 → 178 s</td><td></td><td>4</td></tr></tbody></table>
-<p class="cap">Slower: links more than 5% and 20 ms slower with 135082e.</p>
+<p class="cap">Slower: links more than 5% and 20 ms slower with rpmalloc <a href="https://github.com/mjansson/rpmalloc/commit/135082e56250f9338a15c41d3df4bf8a3547c721">135082e</a>.</p>
 <h3>The large links</h3>
 <table class="num"><thead><tr><th>link</th><th>wall, fastest</th><th>peak commit</th><th>peak working set</th></tr></thead><tbody><tr><td>UE game client (40 GB of objects)</td><td>16.2 → 15.1 s</td><td>8.41 → 7.08 GB (−1.33)</td><td>22.43 → 20.33 GB (−2.10)</td></tr><tr><td>chrome.dll</td><td>14.9 → 14.7 s</td><td>9.27 → 8.65 GB (−0.63)</td><td>22.68 → 21.81 GB (−0.87)</td></tr><tr><td>browser_tests.exe</td><td>23.7 → 23.3 s</td><td>13.66 → 12.90 GB (−0.76)</td><td>35.73 → 34.42 GB (−1.31)</td></tr><tr><td>UE game client, non-unity (about 23,000 objects)</td><td>242.3 → 242.8 s</td><td>18.24 → 17.10 GB (−1.14)</td><td>49.04 → 41.96 GB (−7.08)</td></tr></tbody></table>
 <p class="cap">The non-unity client was the one link where 2.x needed more memory than 1.4.5 (see section 5): with
-e641cd4 and without the lld change described there, its peak commit was 20.6 GB, against 18.2 GB with 1.4.5.</p>
+rpmalloc <a href="https://github.com/mjansson/rpmalloc/commit/e641cd46c00103a12e2ad28a66ccd62276f43f4c">e641cd4</a> and without the lld change described there, its peak commit was 20.6 GB, against 18.2 GB with 1.4.5.</p>
 <h3>ThinLTO</h3>
 <p>clang.exe of a ThinLTO build of LLVM, with lld's default of one backend per core (32), and no cache: every run
 compiles every module of its 4,117 input objects. The table shows 4 runs of each build, in two ABBA blocks, plus
-one run of e641cd4 per block.</p>
-<table class="num"><thead><tr><th>rpmalloc</th><th>runs</th><th>wall, fastest</th><th>wall, median</th><th>peak commit</th><th>peak working set</th><th>user</th><th>kernel</th><th>page faults</th></tr></thead><tbody><tr><td>1.4.5</td><td>4</td><td>174.1 s</td><td>175.7 s</td><td>18.48 GB</td><td>21.19 GB</td><td>4804 s</td><td>52 s</td><td>15.4 M</td></tr><tr><td>e641cd4</td><td>2</td><td>163.4 s</td><td>172.0 s</td><td>17.92 GB</td><td>19.81 GB</td><td>4606 s</td><td>120 s</td><td>31.3 M</td></tr><tr><td>135082e</td><td>4</td><td>181.0 s</td><td>182.4 s</td><td>17.94 GB</td><td>19.83 GB</td><td>4938 s</td><td>127 s</td><td>31.5 M</td></tr></tbody></table>
-<p class="cap">The e641cd4 runs took 163.4 s and 180.7 s: too few to compare its time with the others.</p>
+one run of rpmalloc <a href="https://github.com/mjansson/rpmalloc/commit/e641cd46c00103a12e2ad28a66ccd62276f43f4c">e641cd4</a> per block.</p>
+<table class="num"><thead><tr><th>rpmalloc</th><th>runs</th><th>wall, fastest</th><th>wall, median</th><th>peak commit</th><th>peak working set</th><th>user</th><th>kernel</th><th>page faults</th></tr></thead><tbody><tr><td>1.4.5</td><td>4</td><td>174.1 s</td><td>175.7 s</td><td>18.48 GB</td><td>21.19 GB</td><td>4804 s</td><td>52 s</td><td>15.4 M</td></tr><tr><td><a href="https://github.com/mjansson/rpmalloc/commit/e641cd46c00103a12e2ad28a66ccd62276f43f4c">e641cd4</a></td><td>2</td><td>163.4 s</td><td>172.0 s</td><td>17.92 GB</td><td>19.81 GB</td><td>4606 s</td><td>120 s</td><td>31.3 M</td></tr><tr><td><a href="https://github.com/mjansson/rpmalloc/commit/135082e56250f9338a15c41d3df4bf8a3547c721">135082e</a></td><td>4</td><td>181.0 s</td><td>182.4 s</td><td>17.94 GB</td><td>19.83 GB</td><td>4938 s</td><td>127 s</td><td>31.5 M</td></tr></tbody></table>
+<p class="cap">The rpmalloc <a href="https://github.com/mjansson/rpmalloc/commit/e641cd46c00103a12e2ad28a66ccd62276f43f4c">e641cd4</a> runs took 163.4 s and 180.7 s: too few to compare its time with the others.</p>
 <p>A UE game's Shipping build, also one backend per core: 1,974 bitcode objects (50.6 GB) and 205 COFF objects, one
 ABBA block.</p>
-<table class="num"><thead><tr><th>rpmalloc</th><th>runs</th><th>wall, fastest</th><th>wall, median</th><th>peak commit</th><th>peak working set</th><th>user</th><th>kernel</th><th>page faults</th></tr></thead><tbody><tr><td>1.4.5</td><td>2</td><td>1108.0 s</td><td>1149.6 s</td><td>48.38 GB</td><td>79.13 GB</td><td>32380 s</td><td>1282 s</td><td>862.2 M</td></tr><tr><td>135082e</td><td>2</td><td>1085.4 s</td><td>1091.5 s</td><td>46.59 GB</td><td>68.93 GB</td><td>31473 s</td><td>715 s</td><td>161.0 M</td></tr></tbody></table>
-<p>Here the page faults go the other way: 862 M with 1.4.5 against 161 M with 135082e, and 1282 s of kernel time against 715 s. Its objects are much larger: about 26 MB of bitcode each, against under 2 MB for clang.exe's.</p>
+<table class="num"><thead><tr><th>rpmalloc</th><th>runs</th><th>wall, fastest</th><th>wall, median</th><th>peak commit</th><th>peak working set</th><th>user</th><th>kernel</th><th>page faults</th></tr></thead><tbody><tr><td>1.4.5</td><td>2</td><td>1108.0 s</td><td>1149.6 s</td><td>48.38 GB</td><td>79.13 GB</td><td>32380 s</td><td>1282 s</td><td>862.2 M</td></tr><tr><td><a href="https://github.com/mjansson/rpmalloc/commit/135082e56250f9338a15c41d3df4bf8a3547c721">135082e</a></td><td>2</td><td>1085.4 s</td><td>1091.5 s</td><td>46.59 GB</td><td>68.93 GB</td><td>31473 s</td><td>715 s</td><td>161.0 M</td></tr></tbody></table>
+<p>Here the page faults go the other way: 862 M with 1.4.5 against 161 M with rpmalloc <a href="https://github.com/mjansson/rpmalloc/commit/135082e56250f9338a15c41d3df4bf8a3547c721">135082e</a>, and 1282 s of kernel time against 715 s. Its objects are much larger: about 26 MB of bitcode each, against under 2 MB for clang.exe's.</p>
 
-<h2>3. e641cd4 against 135082e</h2>
+<h2>3. rpmalloc <a href="https://github.com/mjansson/rpmalloc/commit/e641cd46c00103a12e2ad28a66ccd62276f43f4c">e641cd4</a> against rpmalloc <a href="https://github.com/mjansson/rpmalloc/commit/135082e56250f9338a15c41d3df4bf8a3547c721">135082e</a></h2>
 <p>The same sweep, comparing the two develop revisions (both with the lld change of section 5), so mostly #504's
 cache colors for medium pages. Over the
 253 links, peak private memory changes by +0.45 GB
@@ -115,9 +115,9 @@ cache colors for medium pages. Over the
 <table class="num"><thead><tr><th>links</th><th>n</th><th>peak private, change</th><th>peak working set, change</th><th>wall, median per link</th><th>&gt;5% slower</th></tr></thead><tbody><tr><td>UE game editor DLLs</td><td>171</td><td>+0.11 GB (+0.3%)</td><td>+0.13 GB</td><td>−1.2%</td><td>0</td></tr><tr><td>Chromium DLLs, debug component build</td><td>39</td><td>+0.09 GB (+0.6%)</td><td>+0.11 GB</td><td>−0.7%</td><td>0</td></tr><tr><td>LLVM tools, Release + assertions</td><td>30</td><td>+0.17 GB (+0.7%)</td><td>+0.16 GB</td><td>−1.0%</td><td>0</td></tr><tr><td>LLVM and internal game engine binaries</td><td>10</td><td>+0.08 GB (+0.4%)</td><td>+0.06 GB</td><td>−0.6%</td><td>0</td></tr><tr><td>Largest: UE game client, chrome.dll, browser_tests.exe</td><td>3</td><td>−0.00 GB (−0.0%)</td><td>+0.12 GB</td><td>−0.8%</td><td>0</td></tr></tbody></table>
 
 <h2>4. ThinLTO: the backends fault their memory back in</h2>
-<p>With 135082e, the clang.exe link takes 181.0 s against 174.1 s with 1.4.5 (+4.0%), with 31 M page faults against 15 M and 127 s of kernel time against 52 s, for about the same peak commit (17.9 GB against 18.5 GB). Each backend thread builds one module, frees all of it at once (hundreds of MB), and starts on the next
+<p>With rpmalloc <a href="https://github.com/mjansson/rpmalloc/commit/135082e56250f9338a15c41d3df4bf8a3547c721">135082e</a>, the clang.exe link takes 181.0 s against 174.1 s with 1.4.5 (+4.0%), with 31 M page faults against 15 M and 127 s of kernel time against 52 s, for about the same peak commit (17.9 GB against 18.5 GB). Each backend thread builds one module, frees all of it at once (hundreds of MB), and starts on the next
 module straight away. lld hands out the largest modules first.</p>
-<p>We tried four changes, all at e641cd4, on the same link, against e641cd4 itself (182.4–184.4 s, 31 M page faults,
+<p>We tried four changes, all at rpmalloc <a href="https://github.com/mjansson/rpmalloc/commit/e641cd46c00103a12e2ad28a66ccd62276f43f4c">e641cd4</a>, on the same link, against rpmalloc <a href="https://github.com/mjansson/rpmalloc/commit/e641cd46c00103a12e2ad28a66ccd62276f43f4c">e641cd4</a> itself (182.4–184.4 s, 31 M page faults,
 126 s of kernel time, 18.0 GB of peak commit):</p>
 <table class="num"><thead><tr><th>change</th><th>wall, fastest</th><th>page faults</th><th>kernel</th><th>peak commit</th></tr></thead><tbody><tr><td><code>rpmalloc_thread_set_decommit_policy(RPMALLOC_DECOMMIT_OFF)</code> on the backend threads</td><td>176.7 s</td><td>10.0 M</td><td>44 s</td><td>29.0 GB</td></tr><tr><td><code>ENABLE_DECOMMIT</code> 0</td><td>176.6 s</td><td>10.3 M</td><td>46 s</td><td>104.6 GB</td></tr><tr><td><code>PAGE_DECOMMIT_LIMIT_FACTOR</code> 16</td><td>182.2 s</td><td>25.9 M</td><td>103 s</td><td>18.0 GB</td></tr><tr><td><code>PAGE_DECOMMIT_LIMIT_FACTOR</code> 64</td><td>180.5 s</td><td>22.9 M</td><td>91 s</td><td>18.1 GB</td></tr></tbody></table>
 <p>Our reading is that each burst of frees goes over the hard limit (<code>global_page_free_overflow</code> ×
@@ -139,7 +139,7 @@ heap per module brings the same decommit back, through <code>heap_release_trim</
 <p>On the non-unity UE game client (23,000 objects), lld keeps an index map for each object's type records: four
 bytes per record, 10 GB in all, about 437 KB each. The maps live until the symbols are merged. They were allocated by
 the 64 threads that insert the type hashes, among the short-lived buffers of the type merge, many of them of similar
-sizes. The statistics below are from e641cd4 with a statistics build, dumped at lld's memory checkpoints with the
+sizes. The statistics below are from rpmalloc <a href="https://github.com/mjansson/rpmalloc/commit/e641cd46c00103a12e2ad28a66ccd62276f43f4c">e641cd4</a> with a statistics build, dumped at lld's memory checkpoints with the
 patch in section 6.5.</p>
 <div class="legend"><span><i class="sw s1"></i>index maps allocated by the workers</span><span><i class="sw s2"></i>index maps allocated up front, on one thread</span></div>
 <svg viewBox="0 0 640 290" width="640" height="290" role="img" aria-label="Committed but unused bytes in partly used large pages (16 MB), GB"><text x="0" y="14" class="ptitle">Committed but unused bytes in partly used large pages (16 MB), GB</text><line x1="150.0" x2="150.0" y1="24" y2="270" class="grid"/><text x="150.0" y="284" class="tick" text-anchor="middle">0</text><line x1="211.4" x2="211.4" y1="24" y2="270" class="grid"/><text x="211.4" y="284" class="tick" text-anchor="middle">1</text><line x1="272.9" x2="272.9" y1="24" y2="270" class="grid"/><text x="272.9" y="284" class="tick" text-anchor="middle">2</text><line x1="334.3" x2="334.3" y1="24" y2="270" class="grid"/><text x="334.3" y="284" class="tick" text-anchor="middle">3</text><line x1="395.7" x2="395.7" y1="24" y2="270" class="grid"/><text x="395.7" y="284" class="tick" text-anchor="middle">4</text><line x1="457.1" x2="457.1" y1="24" y2="270" class="grid"/><text x="457.1" y="284" class="tick" text-anchor="middle">5</text><line x1="518.6" x2="518.6" y1="24" y2="270" class="grid"/><text x="518.6" y="284" class="tick" text-anchor="middle">6</text><line x1="580.0" x2="580.0" y1="24" y2="270" class="grid"/><text x="580.0" y="284" class="tick" text-anchor="middle">7 GB</text><line x1="150.0" x2="150.0" y1="24" y2="270" class="axis"/><text x="0" y="44.0" class="lab">Type hashes ready</text><path d="M150.0,28.0H151.5Q153.1,28.0 153.1,29.5V38.5Q153.1,40.0 151.5,40.0H150.0Z" class="s1" data-tip="Type hashes ready, index maps allocated by the workers: 0.05 GB of holes in partly used large pages; 3.0 GB committed in all"/><text x="157.1" y="38.0" class="val">0.05</text><path d="M150.0,42.0H151.2Q152.5,42.0 152.5,43.2V52.8Q152.5,54.0 151.2,54.0H150.0Z" class="s2" data-tip="Type hashes ready, index maps allocated up front: 0.04 GB of holes; 3.0 GB committed in all"/><text x="156.5" y="52.0" class="val">0.04</text><text x="0" y="84.0" class="lab">Types merged</text><path d="M150.0,68.0H319.8Q323.8,68.0 323.8,72.0V76.0Q323.8,80.0 319.8,80.0H150.0Z" class="s1" data-tip="Types merged, index maps allocated by the workers: 2.83 GB of holes in partly used large pages; 18.8 GB committed in all"/><text x="327.8" y="78.0" class="val">2.83</text><path d="M150.0,82.0H188.4Q192.4,82.0 192.4,86.0V90.0Q192.4,94.0 188.4,94.0H150.0Z" class="s2" data-tip="Types merged, index maps allocated up front: 0.69 GB of holes; 16.3 GB committed in all"/><text x="196.4" y="92.0" class="val">0.69</text><text x="0" y="124.0" class="lab">Symbols merged</text><path d="M150.0,108.0H337.7Q341.7,108.0 341.7,112.0V116.0Q341.7,120.0 337.7,120.0H150.0Z" class="s1" data-tip="Symbols merged, index maps allocated by the workers: 3.12 GB of holes in partly used large pages; 20.1 GB committed in all"/><text x="345.7" y="118.0" class="val">3.12</text><path d="M150.0,122.0H268.9Q272.9,122.0 272.9,126.0V130.0Q272.9,134.0 268.9,134.0H150.0Z" class="s2" data-tip="Symbols merged, index maps allocated up front: 2.00 GB of holes; 9.0 GB committed in all"/><text x="276.9" y="132.0" class="val">2.00</text><text x="0" y="164.0" class="lab">PDB built</text><path d="M150.0,148.0H560.6Q564.6,148.0 564.6,152.0V156.0Q564.6,160.0 560.6,160.0H150.0Z" class="s1" data-tip="PDB built, index maps allocated by the workers: 6.75 GB of holes in partly used large pages; 19.2 GB committed in all"/><text x="568.6" y="158.0" class="val">6.75</text><path d="M150.0,162.0H183.5Q187.5,162.0 187.5,166.0V170.0Q187.5,174.0 183.5,174.0H150.0Z" class="s2" data-tip="PDB built, index maps allocated up front: 0.61 GB of holes; 8.9 GB committed in all"/><text x="191.5" y="172.0" class="val">0.61</text><text x="0" y="204.0" class="lab">PDB written</text><path d="M150.0,188.0H452.5Q456.5,188.0 456.5,192.0V196.0Q456.5,200.0 452.5,200.0H150.0Z" class="s1" data-tip="PDB written, index maps allocated by the workers: 4.99 GB of holes in partly used large pages; 19.2 GB committed in all"/><text x="460.5" y="198.0" class="val">4.99</text><path d="M150.0,202.0H195.8Q199.8,202.0 199.8,206.0V210.0Q199.8,214.0 195.8,214.0H150.0Z" class="s2" data-tip="PDB written, index maps allocated up front: 0.81 GB of holes; 9.0 GB committed in all"/><text x="203.8" y="212.0" class="val">0.81</text><text x="0" y="244.0" class="lab">Link end</text><path d="M150.0,228.0H453.1Q457.1,228.0 457.1,232.0V236.0Q457.1,240.0 453.1,240.0H150.0Z" class="s1" data-tip="Link end, index maps allocated by the workers: 5.00 GB of holes in partly used large pages; 19.0 GB committed in all"/><text x="461.1" y="238.0" class="val">5.00</text><path d="M150.0,242.0H196.4Q200.4,242.0 200.4,246.0V250.0Q200.4,254.0 196.4,254.0H150.0Z" class="s2" data-tip="Link end, index maps allocated up front: 0.82 GB of holes; 8.8 GB committed in all"/><text x="204.4" y="252.0" class="val">0.82</text></svg>
@@ -149,9 +149,9 @@ over the heaps.</p>
 <p class="cap">Each cell: allocated by the workers / up front. GB.</p>
 <p>With the maps allocated by the workers, 3.1 GB was free but committed in partly used large
 pages when the symbols were merged, and there were almost no free committed pages. We changed lld (commit
-<code>2b7c96932884</code>) to allocate the maps in one pass on one thread before the insertion. The maps then share pages
+<a href="https://github.com/aganea/llvm-project/commit/2eadee268518c51ee9c482e9b9792a9b8b11acb1"><code>2eadee268518</code></a>) to allocate the maps in one pass on one thread before the insertion. The maps then share pages
 only with each other, so when they are released, whole pages free up and get decommitted. The peak commit of that
-link went from 20.6 to 17.0 GB with e641cd4, below 1.4.5's 18.2 GB, which gave each large block its own span. At
+link went from 20.6 to 17.0 GB with rpmalloc <a href="https://github.com/mjansson/rpmalloc/commit/e641cd46c00103a12e2ad28a66ccd62276f43f4c">e641cd4</a>, below 1.4.5's 18.2 GB, which gave each large block its own span. At
 the end of the link, the heaps held 15.0 GB of free blocks and pages committed, against
 5.8 GB with the change.</p>
 <p>Two ideas:</p>
@@ -165,16 +165,16 @@ the end of the link, the heaps held 15.0 GB of free blocks and pages committed, 
 
 <h2>6. Reproducing</h2>
 <h3>6.1 Two lld builds</h3>
-<p>The branch: <a href="https://github.com/aganea/llvm-project/tree/feat/lld_coff_memory_reduction">feat/lld_coff_memory_reduction</a>. <code>6b6cc14d61d2</code> updates the in-tree
-rpmalloc from 1.4.5 to 135082e. Its parent, <code>dc16681d36cc</code>, is the same lld with 1.4.5. <code>2b7c96932884</code>
+<p>The branch: <a href="https://github.com/aganea/llvm-project/tree/feat/lld_coff_memory_reduction">feat/lld_coff_memory_reduction</a>. It has since been rebased on a newer LLVM main (<a href="https://github.com/llvm/llvm-project/commit/552675fe281732e2aa09ef88e7894d70128ab3e8"><code>552675fe2817</code></a>): the hashes below are the rebased commits, with the same changes as the ones we measured. <a href="https://github.com/aganea/llvm-project/commit/99f5a2865c64b9297bfac720d7c47aa06a2ff166"><code>99f5a2865c64</code></a> updates the in-tree
+rpmalloc from 1.4.5 to <a href="https://github.com/mjansson/rpmalloc/commit/135082e56250f9338a15c41d3df4bf8a3547c721">135082e</a>. Its parent, <a href="https://github.com/aganea/llvm-project/commit/01b7296d520d790aa07b3f666ba77a83ba983114"><code>01b7296d520d</code></a>, is the same lld with 1.4.5. <a href="https://github.com/aganea/llvm-project/commit/2eadee268518c51ee9c482e9b9792a9b8b11acb1"><code>2eadee268518</code></a>
 is the index map change of section 5: the numbers on this page are for that commit. The branch head,
-<code>f7fdfd0c5881</code>, also sizes lld's symbol-merging pool from the input size, which gives each link fewer
+<a href="https://github.com/aganea/llvm-project/commit/1656aa611350168904dc418d048f0582e2f31ab8"><code>1656aa611350</code></a>, also sizes lld's symbol-merging pool from the input size, which gives each link fewer
 threads, and so fewer heaps, on small links. From an x64 Native Tools prompt of Visual Studio 2022, with clang-cl
 and lld-link from an LLVM release on the <code>PATH</code>:</p>
 <pre>git clone --branch feat/lld_coff_memory_reduction https://github.com/aganea/llvm-project.git
 cd llvm-project
-git checkout 2b7c96932884
-git worktree add ..\llvm-rp145 dc16681d36cc
+git checkout 2eadee268518
+git worktree add ..\llvm-rp145 01b7296d520d
 
 rem The same configuration for both. The builds we measured also had -DLLVM_ENABLE_LTO=Thin and
 rem -Xclang -O3 -march=native in CMAKE_C_FLAGS and CMAKE_CXX_FLAGS; we did not measure plain Release builds.
@@ -269,7 +269,7 @@ table when it loads it. That is a fixed cost, the same with both builds. Setting
 
 <h3>6.4 Holes: Chromium's browser_tests.exe</h3>
 <p>The non-unity UE game isn't public. Chromium's default developer build on Windows shows the same effect at a
-smaller scale. In our sweep (with e641cd4), the change of section 5 saves 1.45 GB of peak commit on browser_tests.exe
+smaller scale. In our sweep (with rpmalloc <a href="https://github.com/mjansson/rpmalloc/commit/e641cd46c00103a12e2ad28a66ccd62276f43f4c">e641cd4</a>), the change of section 5 saves 1.45 GB of peak commit on browser_tests.exe
 and 0.74 GB on chrome.dll, with the same link time. The <code>args.gn</code>:</p>
 <pre>is_debug = true
 is_component_build = true
@@ -279,10 +279,10 @@ target_cpu = "x64"</pre>
 ninja -C out\Debug -t commands browser_tests.exe | more   (the last command: the link)</pre>
 <p>Run that lld-link command from <code>out\Debug</code>, with the lld under test in place of
 <code>third_party\llvm-build\Release+Asserts\bin\lld-link.exe</code>, once with a build of
-<code>2b7c96932884</code> and once with its parent <code>6b6cc14d61d2</code>.</p>
+<a href="https://github.com/aganea/llvm-project/commit/2eadee268518c51ee9c482e9b9792a9b8b11acb1"><code>2eadee268518</code></a> and once with its parent <a href="https://github.com/aganea/llvm-project/commit/99f5a2865c64b9297bfac720d7c47aa06a2ff166"><code>99f5a2865c64</code></a>.</p>
 
 <h3>6.5 The statistics patch</h3>
-<p>Applies to <code>2b7c96932884</code>. It builds rpmalloc with <code>ENABLE_STATISTICS</code>, adds the page table to
+<p>Applies to <a href="https://github.com/aganea/llvm-project/commit/2eadee268518c51ee9c482e9b9792a9b8b11acb1"><code>2eadee268518</code></a>. It builds rpmalloc with <code>ENABLE_STATISTICS</code>, adds the page table to
 <code>rpmalloc_dump_statistics()</code>, and makes lld dump the statistics at each memory checkpoint of
 <code>/summary</code> into the file that <code>LLD_RPMALLOC_STATS</code> names.</p>
 <pre>diff --git a/llvm/lib/Support/rpmalloc/rpmalloc.c b/llvm/lib/Support/rpmalloc/rpmalloc.c
@@ -359,8 +359,8 @@ diff --git a/lld/COFF/Writer.cpp b/lld/COFF/Writer.cpp
 +#include &lt;cstdlib&gt;
  #include &lt;map&gt;
  #include &lt;memory&gt;
- #include &lt;utility&gt;
-@@ -3260,6 +3261,10 @@ static SmallVector&lt;uint64_t, 0&gt; measureMemoryItems(COFFLinkerContext &amp;ctx) {
+ #include &lt;tuple&gt;
+@@ -3293,6 +3294,10 @@ static SmallVector&lt;uint64_t, 0&gt; measureMemoryItems(COFFLinkerContext &amp;ctx) {
    return v;
  }
  
@@ -371,7 +371,7 @@ diff --git a/lld/COFF/Writer.cpp b/lld/COFF/Writer.cpp
  void lld::coff::checkpointMemory(COFFLinkerContext &amp;ctx, StringRef name) {
    if (!ctx.config.showSummary)
      return;
-@@ -3276,6 +3281,13 @@ void lld::coff::checkpointMemory(COFFLinkerContext &amp;ctx, StringRef name) {
+@@ -3309,6 +3314,13 @@ void lld::coff::checkpointMemory(COFFLinkerContext &amp;ctx, StringRef name) {
      cp.items = measureMemoryItems(ctx);
    std::lock_guard&lt;std::mutex&gt; lock(ctx.memoryCheckpointsMutex);
    ctx.memoryCheckpoints.push_back(std::move(cp));
@@ -395,8 +395,7 @@ diff --git a/lld/COFF/Writer.cpp b/lld/COFF/Writer.cpp
   previous run's outputs, as in a rebuild.</li>
 <li>The machine also runs endpoint security software, which hashes new binaries and outputs. It only adds time, so
   each build's fastest run is the one compared.</li>
-<li>1.4.5 is <code>dc16681d36cc</code>, e641cd4 is the same lld as <code>2b7c96932884</code> with rpmalloc at e641cd4, and 135082e
-  is <code>2b7c96932884</code>.</li>
+<li>rpmalloc 1.4.5 is lld at <a href="https://github.com/aganea/llvm-project/commit/01b7296d520d790aa07b3f666ba77a83ba983114"><code>01b7296d520d</code></a>; rpmalloc <a href="https://github.com/mjansson/rpmalloc/commit/e641cd46c00103a12e2ad28a66ccd62276f43f4c">e641cd4</a> is the same lld as <a href="https://github.com/aganea/llvm-project/commit/2eadee268518c51ee9c482e9b9792a9b8b11acb1"><code>2eadee268518</code></a>, with rpmalloc at <a href="https://github.com/mjansson/rpmalloc/commit/e641cd46c00103a12e2ad28a66ccd62276f43f4c">e641cd4</a>; rpmalloc <a href="https://github.com/mjansson/rpmalloc/commit/135082e56250f9338a15c41d3df4bf8a3547c721">135082e</a> is <a href="https://github.com/aganea/llvm-project/commit/2eadee268518c51ee9c482e9b9792a9b8b11acb1"><code>2eadee268518</code></a>. We measured these commits before the rebase on LLVM main; their changes are the same.</li>
 </ul>
 
 </main>
